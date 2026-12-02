@@ -255,6 +255,7 @@ A.exportDialog=function(opts){
 /* ---------- tools hub ---------- */
 A.TOOLS=[
   {id:'find',icon:'search',title:'단가 찾아서 바꾸기',desc:'모델을 검색해 단가를 보고 바로 변경합니다.'},
+  {id:'entry',icon:'pencil',title:'단가 입력',desc:'한 품목의 여러 업체, 또는 한 업체의 여러 품목 단가를 한 번에 입력합니다.'},
   {id:'add',icon:'plus',title:'품목 추가',desc:'대구분·소구분·모델과 단가를 한 번에 추가합니다.'},
   {id:'bulk',icon:'file',title:'엑셀 일괄 변경',desc:'양식을 받아 고친 뒤 올리면 바뀐 칸만 반영합니다.'},
   {id:'pct',icon:'percent',title:'비율 인상 · 인하',desc:'거래처별로 3% 인상처럼 한 번에 바꿉니다.'},
@@ -264,6 +265,7 @@ A.TOOLS=[
 A.runTool=function(id,ctx){
   ctx=ctx||{};const d=(ctx.date&&ctx.date())||today();
   if(id==='find'){if(ctx.find)ctx.find();return}
+  if(id==='entry'){if(!noData())A.entryDialog({date:d});return}
   if(id==='add'){A.addItemDialog({date:d,cat1:ctx.cat&&ctx.cat()||undefined});return}
   if(id==='bulk'){if(!noData())A.bulkDialog({date:d});return}
   if(id==='pct'){A.pctDialog({date:d});return}

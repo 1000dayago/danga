@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="common.css?v=22">
+<link rel="stylesheet" href="common.css?v=23">
 <style>
 /* PC: left menu + page header with save/undo + one working area; price table is Excel-like with a right-side history drawer */
 .app{display:grid;grid-template-columns:216px 1fr;min-height:100vh}
@@ -139,7 +139,7 @@ body.ro .ib{display:none}
         </div>
         <div class="toolbar">
           <div class="legend"><span><i class="sw buy"></i>매입처</span><span><i class="sw chg"></i>기간 내 변경</span><span><i class="sw fut"></i>적용 예정 있음</span><span>외화는 통화 표시(예: <span class="cur">EUR</span>), 원화 환산 값은 점선 밑줄</span></div>
-          <div class="row" style="margin-left:auto"><button class="btn small rw" type="button" id="btnOrder">순서 바꾸기</button><button class="btn small rw" type="button" id="btnSortSave" hidden>정렬을 순서로 저장</button><button class="btn small" type="button" id="btnSortClear" hidden>정렬 해제</button><button class="btn small rw" type="button" id="btnAddItem">+ 품목 추가</button><button class="btn small rw" type="button" id="btnBulk">엑셀 일괄 변경</button><button class="btn small rw" type="button" id="btnPct">비율 인상 · 인하</button><button class="btn small" type="button" id="btnExport">내보내기</button></div>
+          <div class="row" style="margin-left:auto"><button class="btn small rw" type="button" id="btnOrder">순서 바꾸기</button><button class="btn small rw" type="button" id="btnSortSave" hidden>정렬을 순서로 저장</button><button class="btn small" type="button" id="btnSortClear" hidden>정렬 해제</button><button class="btn small rw" type="button" id="btnAddItem">+ 품목 추가</button><button class="btn small rw" type="button" id="btnEntry">단가 입력</button><button class="btn small rw" type="button" id="btnBulk">엑셀 일괄 변경</button><button class="btn small rw" type="button" id="btnPct">비율 인상 · 인하</button><button class="btn small" type="button" id="btnExport">내보내기</button></div>
         </div>
         <p class="hint" id="tHint" style="margin:-6px 0 0">칸을 누르면 이력과 단가 변경, MODEL이나 거래처 이름을 누르면 수정 · 삭제할 수 있습니다.</p>
         <div class="status-line" id="orderBanner" hidden>순서 바꾸는 중: 왼쪽의 <b>⠿</b>를 끌어서 놓거나 ▲▼ 버튼으로 옮기세요. 품목은 같은 소구분 안에서, 소구분은 같은 대구분 안에서, 대구분은 전체에서 옮깁니다. (검색·정렬·고정 보기는 잠시 꺼집니다)</div>
@@ -163,8 +163,8 @@ body.ro .ib{display:none}
   <div class="drawer-body" id="dBody"></div>
 </aside>
 
-<script src="core.js?v=22"></script>
-<script src="tools.js?v=22"></script>
+<script src="core.js?v=23"></script>
+<script src="tools.js?v=23"></script>
 <script>
 (function(){
 "use strict";
@@ -195,7 +195,7 @@ function gridHtml(rows,cols,cellFn,opt){
   const gm=g=>(!opt.manage||A.readOnly)?'':' <button type="button" class="ib add" data-gadd="'+g+'" title="'+(g==='buy'?'매입처':'판매처')+' 추가" aria-label="추가">'+A.icon('plus',13)+'</button>';
   if(buy.length)h+='<th class="buy" colspan="'+buy.length+'">'+esc(opt.buyLabel||'매입처')+(opt.buyLabel?'':gm('buy'))+'</th>';
   if(sell.length)h+='<th colspan="'+sell.length+'">'+esc(opt.sellLabel||'판매처')+(opt.sellLabel?'':gm('sell'))+'</th>';
-  h+='</tr><tr class="h">'+cols.map(c=>{const real=!c.key.startsWith('__')&&!A.readOnly&&opt.manage;return '<th class="'+(c.group==='buy'?'buy':'')+(real?' hc':'')+'"'+(real?' data-ck="'+esc(c.key)+'" data-side="'+(c.group==='buy'?'buy':'sell')+'" draggable="true" title="끌어서 위치 이동"':'')+'><span class="cn">'+esc(c.name)+'</span>'+(real?'<span class="ia'+(opt.edit?' on':'')+'"><button type="button" class="ib" data-colmv="left" data-ck2="'+esc(c.key)+'" title="왼쪽으로" aria-label="왼쪽">'+A.icon('left',12)+'</button><button type="button" class="ib" data-colmv="right" data-ck2="'+esc(c.key)+'" title="오른쪽으로" aria-label="오른쪽">'+A.icon('right',12)+'</button>'+(opt.edit?'':'<button type="button" class="ib" data-edit-col="'+esc(c.key)+'" title="이름·구분 수정" aria-label="수정">'+A.icon('pencil',12)+'</button><button type="button" class="ib" data-clr-col="'+esc(c.key)+'" title="이 업체 단가 전부 지우기" aria-label="단가 지우기">'+A.icon('eraser',12)+'</button><button type="button" class="ib del" data-del-col="'+esc(c.key)+'" title="삭제 (한 번 더 누르면 실행)" aria-label="삭제">'+A.icon('trash',12)+'</button>')+'</span>':'')+'</th>'}).join('')+'</tr></thead><tbody>';
+  h+='</tr><tr class="h">'+cols.map(c=>{const real=!c.key.startsWith('__')&&!A.readOnly&&opt.manage;return '<th class="'+(c.group==='buy'?'buy':'')+(real?' hc':'')+'"'+(real?' data-ck="'+esc(c.key)+'" data-side="'+(c.group==='buy'?'buy':'sell')+'" draggable="true" title="'+esc((c.memo?c.memo+' · ':'')+'끌어서 위치 이동')+'"':'')+'><span class="cn">'+esc(c.name)+'</span>'+(real?'<span class="ia'+(opt.edit?' on':'')+'"><button type="button" class="ib" data-colmv="left" data-ck2="'+esc(c.key)+'" title="왼쪽으로" aria-label="왼쪽">'+A.icon('left',12)+'</button><button type="button" class="ib" data-colmv="right" data-ck2="'+esc(c.key)+'" title="오른쪽으로" aria-label="오른쪽">'+A.icon('right',12)+'</button>'+(opt.edit?'':'<button type="button" class="ib" data-edit-col="'+esc(c.key)+'" title="이름·구분 수정" aria-label="수정">'+A.icon('pencil',12)+'</button><button type="button" class="ib" data-clr-col="'+esc(c.key)+'" title="이 업체 단가 전부 지우기" aria-label="단가 지우기">'+A.icon('eraser',12)+'</button><button type="button" class="ib del" data-del-col="'+esc(c.key)+'" title="삭제 (한 번 더 누르면 실행)" aria-label="삭제">'+A.icon('trash',12)+'</button>')+'</span>':'')+'</th>'}).join('')+'</tr></thead><tbody>';
   if(!rows.length)h+='<tr><td colspan="'+(cols.length+3)+'" class="na" style="padding:24px">조건에 맞는 품목이 없습니다.</td></tr>';
   const mvb=(lv,attrs)=>'<span class="mvg"><button type="button" class="mvb" data-mv="'+lv+'" data-dir="up" '+attrs+' title="위로">▲</button><button type="button" class="mvb" data-mv="'+lv+'" data-dir="down" '+attrs+' title="아래로">▼</button></span>';
   for(let r=0;r<rows.length;r++){const it=rows[r];
@@ -345,6 +345,7 @@ grid.addEventListener('dragend',()=>{clearInd();drag=null});
 $('#btnSave').addEventListener('click',()=>A.save());
 $('#btnPull').addEventListener('click',()=>A.pull(true).then(ch=>{if(ch)A.toast('최신본을 불러왔습니다.')}));
 $('#btnAddItem').addEventListener('click',()=>A.runTool('add',ctx));
+$('#btnEntry').addEventListener('click',()=>A.runTool('entry',ctx));
 $('#btnBulk').addEventListener('click',()=>A.runTool('bulk',ctx));
 $('#btnPct').addEventListener('click',()=>A.runTool('pct',ctx));
 $('#btnExport').addEventListener('click',()=>A.runTool('export',ctx));
