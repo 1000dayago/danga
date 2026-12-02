@@ -1002,7 +1002,7 @@ function mountSalesSettings(el){
   return{refresh:fill};
 }
 /* ---------- 앱 버전 (sw.js 의 CACHE 번호와 같이 올립니다) ---------- */
-A.VERSION=26;A.BUILD='2026-11-25';
+A.VERSION=27;A.BUILD='2026-11-25';
 A.verText=()=>'v'+A.VERSION+' · '+A.BUILD;
 A.checkUpdate=async function(){
   try{
@@ -1320,7 +1320,7 @@ A.entryDialog=function(opts){
   const buys=()=>A.DB.columns.filter(c=>c.group==='buy'),sells=()=>A.DB.columns.filter(c=>c.group!=='buy');
   openModal('<form class="entrydlg" autocomplete="off"><h2>단가 입력</h2><p class="hint">여러 칸의 단가를 한 번에 입력합니다. 비워 둔 칸은 바뀌지 않고, <b>-</b> 를 적으면 거래 없음으로 기록합니다.</p>'+
     '<div class="row"><label class="check"><input type="radio" name="mode" value="item"> 품목 하나에 여러 업체</label><label class="check"><input type="radio" name="mode" value="col"> 업체 하나에 여러 품목</label></div>'+
-    '<div data-pick></div><div class="form"><label class="field"><span>적용일</span><input type="date" name="from"></label><label class="field"><span>사유</span><select name="reason">'+REASONS.map(r=>'<option>'+esc(r)+'</option>').join('')+'</select></label><label class="field full"><span>비고</span><input type="text" name="note"></label></div>'+
+    '<div data-pick></div><div data-picker class="section" style="padding:10px" hidden></div><div class="form"><label class="field"><span>적용일</span><input type="date" name="from"></label><label class="field"><span>사유</span><select name="reason">'+REASONS.map(r=>'<option>'+esc(r)+'</option>').join('')+'</select></label><label class="field full"><span>비고</span><input type="text" name="note"></label></div>'+
     '<div class="tbl-wrap" style="max-height:46vh;overflow:auto"><table class="list pricein" data-rows></table></div><p class="hint up" data-err></p>'+
     '<div class="row-end"><button class="btn" type="button" data-cancel>취소</button><button class="btn primary" type="submit">기록하기</button></div></form>',f=>{
     const rows=[...f.querySelectorAll('[data-pi]')].map(inp=>({item:inp.dataset.pi,col:inp.dataset.pc,raw:inp.value.trim().replace(/,/g,''),cur:f.querySelector('[data-pcur="'+inp.dataset.pi+'|'+inp.dataset.pc+'"]').value})).filter(r=>r.raw!=='');
@@ -1332,23 +1332,42 @@ A.entryDialog=function(opts){
     A.toast(n+'건을 기록했습니다.',{action:{label:'되돌리기',fn:()=>A.undo()}});
   },'wide');
   const f=document.querySelector('#modal form.entrydlg');f.from.value=opts.date&&opts.date>t?opts.date:t;
-  const rowHtml=(it,c)=>{const e=A.entryAt(it.id,c.key,t),k=it.id+'|'+c.key;return '<tr><td>'+esc(c.name+(mode==='col'?'':''))+(mode==='col'?'':'')+'</td><td class="num hint">'+esc(e?A.eText(e):'없음')+'</td><td><input type="text" inputmode="decimal" data-pi="'+esc(it.id)+'" data-pc="'+esc(c.key)+'" placeholder="새 단가" style="text-align:right;width:110px"></td><td><select data-pcur="'+esc(k)+'" class="cursel">'+A.curOptions((e&&e.cur)||'KRW')+'</select></td></tr>'};
-  const fillTable=()=>{const tb=f.querySelector('[data-rows]');
-    if(mode==='item'){const it=A.ITEM.get(itemId);if(!it){tb.innerHTML='<tbody><tr><td class="hint">위에서 품목을 고르세요.</td></tr></tbody>';return}
-      tb.innerHTML='<thead><tr><th>업체</th><th>현재</th><th class="r">새 단가</th><th>통화</th></tr></thead><tbody>'+(buys().length?'<tr><td colspan="4" class="hint"><b>매입처</b></td></tr>'+buys().map(c=>rowHtml(it,c)).join(''):'')+(sells().length?'<tr><td colspan="4" class="hint"><b>판매처</b></td></tr>'+sells().map(c=>rowHtml(it,c)).join(''):'')+'</tbody>'}
-    else{const col=A.COL.get(colKey);if(!col){tb.innerHTML='<tbody><tr><td class="hint">위에서 업체를 고르세요.</td></tr></tbody>';return}
+  let picked=new Set();const vals={};
+  const grab=()=>f.querySelectorAll('[data-pi]').forEach(inp=>{const k=inp.dataset.pi+'|'+inp.dataset.pc;vals[k]={v:inp.value,cur:(f.querySelector('[data-pcur="'+k+'"]')||{}).value}});
+  const defPicked=it=>{picked=new Set(A.DB.columns.filter(c=>A.hasVal(A.entryAt(it.id,c.key,t))).map(c=>c.key))};
+  const rowHtml=(it,c,rm)=>{const e=A.entryAt(it.id,c.key,t),k=it.id+'|'+c.key,sv=vals[k]||{};return '<tr><td>'+(rm?'<button type="button" class="ib" data-rm="'+esc(c.key)+'" title="이 업체 빼기" aria-label="빼기">'+A.icon('trash',12)+'</button> ':'')+esc(c.name)+' <span class="hint">'+(c.group==='buy'?'매입':'판매')+'</span></td><td class="num hint">'+esc(e?A.eText(e):'없음')+'</td><td><input type="text" inputmode="decimal" data-pi="'+esc(it.id)+'" data-pc="'+esc(c.key)+'" placeholder="새 단가" value="'+esc(sv.v||'')+'" style="text-align:right;width:110px"></td><td><select data-pcur="'+esc(k)+'" class="cursel">'+A.curOptions(sv.cur||(e&&e.cur)||'KRW')+'</select></td></tr>'};
+  const fillTable=()=>{const tb=f.querySelector('[data-rows]'),pk=f.querySelector('[data-picker]');
+    if(mode==='item'){const it=A.ITEM.get(itemId);
+      if(!it){pk.hidden=true;tb.innerHTML='<tbody><tr><td class="hint">위에서 품목을 고르세요.</td></tr></tbody>';return}
+      pk.hidden=false;
+      const rest=A.DB.columns.filter(c=>!picked.has(c.key));
+      pk.innerHTML='<div class="row" style="align-items:flex-end;gap:8px;flex-wrap:wrap"><label class="field" style="flex:1;min-width:180px"><span>업체 선택</span><select name="addc"><option value="">기존 업체에서 고르기…</option>'+['buy','sell'].map(g=>{const l=rest.filter(c=>(c.group==='buy')===(g==='buy'));return l.length?'<optgroup label="'+(g==='buy'?'매입처':'판매처')+'">'+l.map(c=>'<option value="'+esc(c.key)+'">'+esc(c.name)+'</option>').join('')+'</optgroup>':''}).join('')+'<option value="__new_buy">＋ 새 매입처 만들기…</option><option value="__new_sell">＋ 새 판매처 만들기…</option></select></label><button class="btn small" type="button" data-pk="allbuy">매입처 전체</button><button class="btn small" type="button" data-pk="allsell">판매처 전체</button><button class="btn small" type="button" data-pk="now">단가 있는 업체만</button></div><div class="row" data-newc hidden style="margin-top:6px;gap:6px"><input type="text" name="nc" placeholder="새 업체 이름" style="flex:1;min-width:0" autocomplete="off"><button class="btn small primary" type="button" data-ncok>만들기</button></div><p class="hint up" data-pkerr></p>';
+      const cs=A.DB.columns.filter(c=>picked.has(c.key));
+      tb.innerHTML='<thead><tr><th>업체</th><th>현재</th><th class="r">새 단가</th><th>통화</th></tr></thead><tbody>'+(cs.length?cs.map(c=>rowHtml(it,c,true)).join(''):'<tr><td colspan="4" class="hint">위에서 업체를 골라 추가하세요.</td></tr>')+'</tbody>'}
+    else{pk.hidden=true;const col=A.COL.get(colKey);if(!col){tb.innerHTML='<tbody><tr><td class="hint">위에서 업체를 고르세요.</td></tr></tbody>';return}
       const q=(f.querySelector('[name=fq]')||{}).value||'',cat=(f.querySelector('[name=fcat]')||{}).value||'';
       const its=A.DB.items.filter(it=>A.matchItem(it,q,cat));
       tb.innerHTML='<thead><tr><th>품목</th><th>현재</th><th class="r">새 단가</th><th>통화</th></tr></thead><tbody>'+its.map(it=>{const e=A.entryAt(it.id,col.key,t),k=it.id+'|'+col.key;return '<tr><td>'+esc(A.itemLabel(it))+'</td><td class="num hint">'+esc(e?A.eText(e):'없음')+'</td><td><input type="text" inputmode="decimal" data-pi="'+esc(it.id)+'" data-pc="'+esc(col.key)+'" placeholder="새 단가" style="text-align:right;width:110px"></td><td><select data-pcur="'+esc(k)+'" class="cursel">'+A.curOptions((e&&e.cur)||'KRW')+'</select></td></tr>'}).join('')+'</tbody>'}
   };
   const pick=()=>{const box=f.querySelector('[data-pick]');
+    if(mode==='item'&&itemId&&A.ITEM.get(itemId)&&!picked.size)defPicked(A.ITEM.get(itemId));
     if(mode==='item')box.innerHTML='<label class="field"><span>품목 (모델 일부로 검색)</span><input type="search" name="iq" placeholder="예: 0580"></label><label class="field"><span>검색 결과</span><select name="isel"><option value="">선택하세요</option>'+A.DB.items.map(it=>'<option value="'+esc(it.id)+'"'+(it.id===itemId?' selected':'')+'>'+esc(A.itemLabel(it))+'</option>').join('')+'</select></label>';
     else box.innerHTML='<div class="form"><label class="field"><span>업체</span><select name="csel"><option value="">선택하세요</option>'+['buy','sell'].map(g=>'<optgroup label="'+(g==='buy'?'매입처':'판매처')+'">'+A.DB.columns.filter(c=>(c.group==='buy')===(g==='buy')).map(c=>'<option value="'+esc(c.key)+'"'+(c.key===colKey?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</optgroup>').join('')+'</select></label><label class="field"><span>대구분</span><select name="fcat">'+'<option value="">전체</option>'+A.cats().map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label><label class="field full"><span>품목 검색</span><input type="search" name="fq" placeholder="모델 일부"></label></div>';
     fillTable()};
   f.querySelectorAll('[name=mode]').forEach(r=>{r.checked=r.value===mode;r.addEventListener('change',()=>{mode=r.value;pick()})});
   f.addEventListener('input',ev=>{const n=ev.target.name;
     if(n==='iq'){const q=ev.target.value;const s=f.querySelector('[name=isel]');[...s.options].forEach(o=>{o.hidden=!!o.value&&!A.matchItem(A.ITEM.get(o.value),q,'')})}
-    if(n==='isel'){itemId=ev.target.value||null;fillTable()}if(n==='csel'){colKey=ev.target.value||null;fillTable()}if(n==='fq'||n==='fcat')fillTable()});
+    if(n==='isel'){itemId=ev.target.value||null;if(itemId)defPicked(A.ITEM.get(itemId));fillTable()}if(n==='csel'){colKey=ev.target.value||null;fillTable()}if(n==='fq'||n==='fcat')fillTable()});
+  f.addEventListener('change',ev=>{if(ev.target.name==='addc'){const v=ev.target.value;if(!v)return;
+      if(v.startsWith('__new_')){const nr=f.querySelector('[data-newc]');nr.hidden=false;nr.dataset.g=v.slice(6);nr.querySelector('input').focus();return}
+      grab();picked.add(v);fillTable()}});
+  f.addEventListener('click',ev=>{
+    const rm=ev.target.closest('[data-rm]');if(rm){grab();picked.delete(rm.dataset.rm);fillTable();return}
+    const pk=ev.target.closest('[data-pk]');if(pk){grab();const it=A.ITEM.get(itemId);if(!it)return;
+      if(pk.dataset.pk==='now')defPicked(it);else A.DB.columns.filter(c=>(c.group==='buy')===(pk.dataset.pk==='allbuy')).forEach(c=>picked.add(c.key));fillTable();return}
+    if(ev.target.closest('[data-ncok]')){const nr=f.querySelector('[data-newc]'),name=norm(nr.querySelector('input').value),er=f.querySelector('[data-pkerr]');
+      if(!name){er.textContent='업체 이름을 입력하세요.';return}if(A.DB.columns.some(x=>x.name===name)){er.textContent='같은 이름의 업체가 있습니다. 위 목록에서 고르세요.';return}
+      grab();const col=A.addColumn({name,group:nr.dataset.g||'sell'});picked.add(col.key);fillTable();A.toast(name+' 업체를 만들었습니다.')}});
   pick();
 };
 /* ---------- 재고: 품목별 수량 기록 (기록을 쌓고, 가장 최근 것이 현재 재고) ---------- */
