@@ -14,7 +14,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="common.css?v=23">
+<link rel="stylesheet" href="common.css?v=24">
 <style>
 /* Mobile: app bar (title, undo, save) + five bottom tabs; 단가 tab = item list -> item detail with each customer's price; history opens as a bottom sheet */
 body{font-size:15px;padding-bottom:calc(66px + env(safe-area-inset-bottom,0px))}
@@ -88,6 +88,7 @@ main>section{display:flex;flex-direction:column;gap:12px;min-width:0}
 .tiles{grid-template-columns:1fr 1fr}
 .statrow{grid-template-columns:1fr 1fr}
 .cols-1{display:flex;flex-direction:column;gap:12px}
+.qrow{display:flex;align-items:center;gap:8px}.qrow .n{flex:1}.qi{width:44%;box-sizing:border-box;padding:8px 10px;border:2px solid var(--accent);border-radius:8px;font:inherit;text-align:right}
 .ibm{all:unset;box-sizing:border-box;width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border-radius:50%;border:1px solid var(--line);color:var(--accent);cursor:pointer}.ibm:active{background:var(--accent-soft,rgba(37,99,235,.12))}
 </style>
 </head>
@@ -125,8 +126,8 @@ main>section{display:flex;flex-direction:column;gap:12px;min-width:0}
   <div class="sheet-body" id="sBody"></div>
 </div>
 
-<script src="core.js?v=23"></script>
-<script src="tools.js?v=23"></script>
+<script src="core.js?v=24"></script>
+<script src="tools.js?v=24"></script>
 <script>
 (function(){
 "use strict";
@@ -138,7 +139,7 @@ const VIEWS=A.readOnly?['prices','item','history','more']:ALLV;
 if(A.readOnly){document.body.classList.add('ro');$('#tabbar').style.gridTemplateColumns='repeat('+TABS.length+',1fr)'}
 const TITLES={home:'단가 관리',prices:'단가',history:'변경 이력',analysis:'분석',more:'더보기'};
 $('#tabbar').innerHTML=TABS.map(t=>'<a href="#'+t.id+'" data-tab="'+t.id+'">'+A.icon(t.icon,22)+t.label+'</a>').join('');
-let editOrder=false,keepMoreTab=false,cat='',favOnly=false,curItem=A.LS.get('danga.m.item'),showAll=false,showMargin=true,homeHub,hist,anaHub,moreHub,sheetCell=null;
+let mquick=false,editOrder=false,keepMoreTab=false,cat='',favOnly=false,curItem=A.LS.get('danga.m.item'),showAll=false,showMargin=true,homeHub,hist,anaHub,moreHub,sheetCell=null;
 const date=()=>$('#date').value||today();
 
 /* ---------- 단가 list ---------- */
@@ -192,16 +193,27 @@ function renderItem(){
     if(A.hasFuture(it.id,c.key,d)){const h=A.hist(it.id,c.key),f=h[h.length-1];sub.push('<span class="tag fut">'+esc(f.from)+' 예정 '+esc(A.eText(f))+'</span>')}
     if(showMargin&&!A.readOnly&&c.group!=='buy'){const r=A.marginOf(it,c,d,A.basis());if(r)sub.push(r.unknown?'<span>마진: 원가·환율 필요</span>':'<span>마진 <b class="mg'+(r.m<0?' neg':r.p<lm?' low':'')+'">'+esc(A.fmtN(Math.round(r.m*100)/100))+'원 · '+r.p.toFixed(1)+'%</b></span>')}
     const kn=has?A.krwNote(e,d):'';if(kn&&!A.view.krw)sub.push('<span>'+esc(kn)+'</span>');
+    if(mquick&&!A.readOnly)return '<div class="prow qrow" data-i="'+esc(it.id)+'" data-c="'+esc(c.key)+'"><span class="n">'+esc(c.name)+'</span><span class="v hint">'+(has?esc(A.eText(e)):'없음')+'</span><input class="qi" type="text" inputmode="decimal" data-qi data-i="'+esc(it.id)+'" data-c="'+esc(c.key)+'" placeholder="새 단가" aria-label="'+esc(c.name)+' 새 단가"></div>';
     return '<div class="prow'+(A.isChanged(e,since)?' chg':'')+(has?'':' none')+'" data-i="'+esc(it.id)+'" data-c="'+esc(c.key)+'" role="button" tabindex="0"><span class="n">'+esc(c.name)+'</span><span class="v">'+(has?A.eHtml(e,d):'없음')+'</span>'+(sub.length?'<span class="sub">'+sub.join('')+'</span>':'')+'</div>';
   };
-  const buy=A.DB.columns.filter(c=>c.group==='buy').map(row).join(''),sell=A.DB.columns.filter(c=>c.group!=='buy').map(row).join('');
+  const mv=A.settings.mview||'all';const buy=mv==='sell'?'':A.DB.columns.filter(c=>c.group==='buy').map(row).join(''),sell=mv==='buy'?'':A.DB.columns.filter(c=>c.group!=='buy').map(row).join('');
   const notice=A.readOnly?'':A.itemMarginNotice(it.id,d);
   el.innerHTML='<div class="detail-head"><div class="row" style="justify-content:space-between;align-items:flex-start"><span class="hint">'+esc(A.itemLabel(it))+'</span><div class="row"><button class="btn small" type="button" data-fav-toggle aria-pressed="'+A.isFav(it.id)+'">'+(A.isFav(it.id)?'★ 고정됨':'☆ 맨 위에 고정')+'</button><button class="btn small rw" type="button" data-edititem>수정 · 삭제</button></div></div><span class="m">'+esc(it.model||'(모델 없음)')+'</span><span class="hint">'+esc(d)+' 기준 · 칸을 누르면 이력과 단가 변경</span></div>'+
     (notice?'<div class="status-line err">'+esc(notice)+'</div>':'')+
+    '<div class="seg" id="mvSeg" style="margin:6px 0"><button type="button" data-mv2="all" aria-selected="'+(mv==='all')+'">전체</button><button type="button" data-mv2="sell" aria-selected="'+(mv==='sell')+'">판매 단가</button><button type="button" data-mv2="buy" aria-selected="'+(mv==='buy')+'">제조·매입 단가</button></div>'+
+    (A.readOnly?'':'<div class="row" style="margin:4px 0"><label class="check"><input type="checkbox" id="optQuick"'+(mquick?' checked':'')+'> ⚡ 빠른 입력 (칸에 바로 숫자 입력)</label></div>')+
     '<div class="row"><label class="check"><input type="checkbox" id="optAll"'+(showAll?' checked':'')+'> 거래 없는 곳도 보기</label><label class="check rw"><input type="checkbox" id="optMg"'+(showMargin?' checked':'')+'> 마진 보기</label></div>'+
-    '<div class="grp">매입처 <span class="rw" style="float:right;display:inline-flex;gap:6px"><button class="ibm" type="button" data-gadd="buy" aria-label="추가">'+A.icon('plus',16)+'</button><button class="ibm" type="button" data-gman="buy" aria-label="수정·삭제">'+A.icon('pencil',16)+'</button></span></div><div class="items">'+(buy||'<div class="prow none"><span class="n hint">매입가 없음</span></div>')+'</div>'+
-    '<div class="grp">판매가 <span class="rw" style="float:right;display:inline-flex;gap:6px"><button class="ibm" type="button" data-gadd="sell" aria-label="추가">'+A.icon('plus',16)+'</button><button class="ibm" type="button" data-gman="sell" aria-label="수정·삭제">'+A.icon('pencil',16)+'</button></span></div><div class="items">'+(sell||'<div class="prow none"><span class="n hint">판매처 없음 · "거래 없는 곳도 보기"를 켜고 추가하세요</span></div>')+'</div>';
+    (mv==='sell'?'':'<div class="grp">매입처 <span class="rw" style="float:right;display:inline-flex;gap:6px"><button class="ibm" type="button" data-gadd="buy" aria-label="추가">'+A.icon('plus',16)+'</button><button class="ibm" type="button" data-gman="buy" aria-label="수정·삭제">'+A.icon('pencil',16)+'</button></span></div><div class="items">'+(buy||'<div class="prow none"><span class="n hint">매입가 없음</span></div>')+'</div>')+
+    (mv==='buy'?'':'<div class="grp">판매가 <span class="rw" style="float:right;display:inline-flex;gap:6px"><button class="ibm" type="button" data-gadd="sell" aria-label="추가">'+A.icon('plus',16)+'</button><button class="ibm" type="button" data-gman="sell" aria-label="수정·삭제">'+A.icon('pencil',16)+'</button></span></div><div class="items">'+(sell||'<div class="prow none"><span class="n hint">판매처 없음 · "거래 없는 곳도 보기"를 켜고 추가하세요</span></div>')+'</div>');
   $('#optAll').addEventListener('change',e=>{showAll=e.target.checked;renderItem()});
+  const oq=$('#optQuick');if(oq)oq.addEventListener('change',e=>{mquick=e.target.checked;renderItem()});
+  $('#mvSeg').addEventListener('click',e=>{const b=e.target.closest('[data-mv2]');if(!b)return;A.settings.mview=b.dataset.mv2;A.saveSettings();renderItem()});
+  el.querySelectorAll('[data-qi]').forEach(inp=>inp.addEventListener('change',()=>{const raw=inp.value.trim().replace(/,/g,'');if(raw==='')return;const dash=raw==='-',v=dash?null:Number(raw);
+    if(!dash&&isNaN(v)){A.toast('숫자로 입력하세요.');return}
+    const i=inp.dataset.i,c=inp.dataset.c,from=today(),prev=A.entryAt(i,c,from),cur=(prev&&prev.cur)||'KRW';
+    const ne={item:i,col:c,v,t:dash?'-':null,cur,from,reason:'기타',note:'빠른 입력'};
+    if(prev&&A.sameVal(prev,ne)){inp.value='';return}
+    A.addEntry(ne);A.toast(A.COL.get(c).name+' → '+A.eText(ne),{action:{label:'되돌리기',fn:()=>A.undo()}})}));
   $('#optMg').addEventListener('change',e=>{showMargin=e.target.checked;renderItem()});
   el.querySelectorAll('[data-gadd]').forEach(b=>b.addEventListener('click',()=>A.addColDialog(b.dataset.gadd)));
   el.querySelectorAll('[data-gman]').forEach(b=>b.addEventListener('click',()=>A.groupDialog(b.dataset.gman)));

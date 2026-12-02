@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="common.css?v=23">
+<link rel="stylesheet" href="common.css?v=24">
 <style>
 /* PC: left menu + page header with save/undo + one working area; price table is Excel-like with a right-side history drawer */
 .app{display:grid;grid-template-columns:216px 1fr;min-height:100vh}
@@ -102,6 +102,14 @@ body.ro .ib{display:none}
   .topbar,.content{padding-left:16px;padding-right:16px}
   .scroller{max-height:calc(100vh - 260px)}
 }
+
+.vbar{align-items:center;gap:12px;margin-bottom:6px}
+.seg.big button{padding:9px 18px;font-size:14px}
+.seg button[aria-selected="true"]{background:var(--surface,#fff);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:700}
+.quickbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;padding:10px 12px;margin:0 0 8px;background:var(--accent-soft,rgba(37,99,235,.1));border:1px solid var(--accent);border-radius:10px}
+.quickbar .hint{flex:1;min-width:260px}
+body.quickmode .grid td.v{cursor:text;outline:1px dashed transparent}body.quickmode .grid td.v:hover{outline-color:var(--accent);background:var(--accent-soft,rgba(37,99,235,.1))}
+.grid td.editing{padding:0}.grid td .qi{width:100%;min-width:70px;box-sizing:border-box;padding:6px 8px;border:2px solid var(--accent);border-radius:4px;font:inherit;text-align:right;background:#fff;color:#111}
 </style>
 </head>
 <body>
@@ -127,6 +135,11 @@ body.ro .ib{display:none}
       <section class="view" id="v-home" hidden><div id="homeBox"></div></section>
 
       <section class="view" id="v-table" hidden>
+        <div class="toolbar vbar">
+          <div class="seg big" id="viewSeg" role="tablist" aria-label="보기 선택"><button type="button" data-v="all">전체 보기</button><button type="button" data-v="sell">판매 단가 보기</button><button type="button" data-v="buy">제조 · 매입 단가 보기</button><button type="button" data-v="margin">마진 보기 ↗</button></div>
+          <button class="btn rw" type="button" id="btnQuick" aria-pressed="false" title="칸을 눌러 바로 숫자를 입력합니다 (Enter 저장 · Tab 옆 칸 · Esc 취소)">⚡ 빠른 입력</button>
+        </div>
+        <div class="quickbar" id="quickBar" hidden><b>빠른 입력 중</b><label class="field"><span>적용일</span><input type="date" id="qDate"></label><label class="field"><span>사유</span><select id="qReason"></select></label><span class="hint">칸을 누르고 숫자 입력 → <kbd>Enter</kbd> 저장 후 아래 칸 · <kbd>Tab</kbd> 오른쪽 칸 · <kbd>Esc</kbd> 취소 · <b>-</b> = 거래 없음 · 외화는 기존 통화로 입력됩니다</span></div>
         <div class="toolbar" id="tFilters">
           <label class="field"><span>기준일</span><input type="date" id="tDate"></label>
           <label class="field grow"><span>모델 · 구분 검색</span><input type="search" id="tSearch" placeholder="예: 102 S 0580, AF, 소결"></label>
@@ -163,8 +176,8 @@ body.ro .ib{display:none}
   <div class="drawer-body" id="dBody"></div>
 </aside>
 
-<script src="core.js?v=23"></script>
-<script src="tools.js?v=23"></script>
+<script src="core.js?v=24"></script>
+<script src="tools.js?v=24"></script>
 <script>
 (function(){
 "use strict";
@@ -224,7 +237,7 @@ function renderTable(){
   const d=$('#tDate').value||today(),q=$('#tSearch').value.trim(),cat=sel.value,hi=$('#tHi').value;
   const since=hi==='off'?null:hi==='all'?'0000':addDays(d,-Number(hi));
   const rows=A.orderedRows({edit:editOrder,filter:it=>A.matchItem(it,q,cat)&&(!$('#chkPinned').checked||A.isFav(it.id)||A.isPinCat(it.cat1))});
-  let cols=A.DB.columns.filter(c=>c.group==='buy'||A.colMatch($('#tGroup').value,c.key));if($('#tHideEmpty').checked)cols=cols.filter(c=>rows.some(it=>A.hasVal(A.entryAt(it.id,c.key,d))));
+  const tv=A.settings.tview||'all';let cols=A.DB.columns.filter(c=>(c.group==='buy'||A.colMatch($('#tGroup').value,c.key))&&(tv==='all'||(tv==='buy')===(c.group==='buy')));if($('#tHideEmpty').checked)cols=cols.filter(c=>rows.some(it=>A.hasVal(A.entryAt(it.id,c.key,d))));
   $('#tGrid').innerHTML=gridHtml(rows,cols,(it,c)=>{
     const e=A.entryAt(it.id,c.key,d);let cls='v'+(c.group==='buy'?' buy':'');
     if(e&&!A.isNum(e)&&e.t)cls+=' txt';if(A.isChanged(e,since))cls+=' chg';if(A.hasFuture(it.id,c.key,d))cls+=' fut';
@@ -286,7 +299,7 @@ document.addEventListener('click',ev=>{
   const gad=ev.target.closest('[data-gadd]');if(gad){A.addColDialog(gad.dataset.gadd);return}
   const dc=ev.target.closest('[data-del-col]');if(dc){const k=dc.dataset.delCol;if(!dc.classList.contains('arm')){document.querySelectorAll('.ib.arm').forEach(x=>x.classList.remove('arm'));dc.classList.add('arm');dc.title='한 번 더 누르면 삭제';setTimeout(()=>dc.classList.remove('arm'),4000);return}const nm=(A.COL.get(k)||{}).name;A.removeColumn(k);A.toast(nm+' 업체를 삭제했습니다.',{action:{label:'되돌리기',fn:()=>A.undo()}});return}
   const ec=ev.target.closest('[data-edit-col]');if(ec){A.editColDialog(ec.dataset.editCol);return}
-  const t=ev.target.closest('[data-i][data-c]');if(t&&!ev.target.closest('#drawer')&&!ev.target.closest('#modal'))openCell(t.dataset.i,t.dataset.c);
+  const t=ev.target.closest('[data-i][data-c]');if(t&&!ev.target.closest('#drawer')&&!ev.target.closest('#modal')){if(quick&&t.matches('td.v')&&!ev.target.closest('input')){startInline(t);return}if(quick&&ev.target.closest('input'))return;openCell(t.dataset.i,t.dataset.c)}
 });
 
 /* ---------- navigation ---------- */
@@ -325,6 +338,37 @@ $('#btnOrder').addEventListener('click',()=>{editOrder=!editOrder;renderTable()}
 $('#btnSortClear').addEventListener('click',()=>A.clearSort());
 $('#btnSortSave').addEventListener('click',ev=>{const b=ev.currentTarget;if(!b.dataset.armed){b.dataset.armed='1';b.textContent='한 번 더 누르면 저장';setTimeout(()=>{if(b.isConnected){delete b.dataset.armed;b.textContent='정렬을 순서로 저장'}},4000);return}delete b.dataset.armed;b.textContent='정렬을 순서로 저장';if(A.saveViewOrder())A.toast('지금 정렬을 실제 순서로 저장했습니다.',{action:{label:'되돌리기',fn:()=>A.undo()}})});
 $('#chkPinned').addEventListener('input',renderTable);
+
+/* ---------- 보기 선택 · 빠른 입력 ---------- */
+let quick=false;
+function syncView(){const v=A.settings.tview||'all';document.querySelectorAll('#viewSeg button').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.v===v)));$('#tGroup').closest('.field').style.display=v==='buy'?'none':''}
+$('#viewSeg').addEventListener('click',ev=>{const b=ev.target.closest('button[data-v]');if(!b)return;if(b.dataset.v==='margin'){location.hash='#margin';return}A.settings.tview=b.dataset.v;A.saveSettings();syncView();renderTable()});
+$('#qReason').innerHTML=A.REASONS?A.REASONS.map(r=>'<option>'+esc(r)+'</option>').join(''):'<option>기타</option>';
+$('#qDate').value=today();
+$('#btnQuick').addEventListener('click',()=>{quick=!quick;$('#btnQuick').setAttribute('aria-pressed',String(quick));$('#btnQuick').classList.toggle('primary',quick);$('#quickBar').hidden=!quick;document.body.classList.toggle('quickmode',quick);if(quick){closeDrawer();$('#qDate').value=today()}});
+function startInline(td){
+  if(A.readOnly)return;const i=td.dataset.i,c=td.dataset.c,e=A.entryAt(i,c,today());
+  if(td.querySelector('input'))return;
+  const orig=td.innerHTML;td.classList.add('editing');
+  td.innerHTML='<input class="qi" type="text" inputmode="decimal" value="'+esc(e&&A.isNum(e)?String(e.v):(e&&e.t?e.t:''))+'" aria-label="새 단가">';
+  const inp=td.querySelector('input');inp.focus();inp.select();let done=false;
+  const nextCell=(dr,dc)=>{const cells=[...document.querySelectorAll('#tGrid td.v')];const ci=cells.findIndex(x=>x.dataset.i===i&&x.dataset.c===c);if(ci<0)return;
+    const cols=[...new Set(cells.map(x=>x.dataset.c))],rows=[...new Set(cells.map(x=>x.dataset.i))];let r=rows.indexOf(i)+dr,k=cols.indexOf(c)+dc;if(k>=cols.length){k=0;r++}if(k<0){k=cols.length-1;r--}
+    const nx=cells.find(x=>x.dataset.i===rows[r]&&x.dataset.c===cols[k]);if(nx)startInline(nx)};
+  const finish=(commit,dr,dc)=>{if(done)return;done=true;
+    if(commit){const raw=inp.value.trim().replace(/,/g,'');
+      if(raw!==''){const dash=raw==='-',v=dash?null:Number(raw);
+        if(!dash&&isNaN(v)){A.toast('숫자로 입력하세요: '+raw);done=false;inp.focus();return}
+        const from=$('#qDate').value||today(),prev=A.entryAt(i,c,from),cur=(prev&&prev.cur)||(e&&e.cur)||'KRW';
+        const ne={item:i,col:c,v,t:dash?'-':null,cur,from,reason:$('#qReason').value,note:'빠른 입력'};
+        if(!(prev&&A.sameVal(prev,ne))){A.addEntry(ne);const big=A.isBig(prev,ne)&&!dash;
+          A.toast((big?'⚠ 크게 바뀌었습니다: ':'')+A.itemName(A.ITEM.get(i))+' · '+A.COL.get(c).name+' → '+A.eText(ne),{action:{label:'되돌리기',fn:()=>A.undo()}})}}}
+    else td.innerHTML=orig;td.classList.remove('editing');
+    if(commit&&(dr||dc))setTimeout(()=>nextCell(dr,dc),120)};
+  inp.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();finish(true,ev.shiftKey?-1:1,0)}else if(ev.key==='Tab'){ev.preventDefault();finish(true,0,ev.shiftKey?-1:1)}else if(ev.key==='Escape'){ev.preventDefault();finish(false)}});
+  inp.addEventListener('blur',()=>setTimeout(()=>{if(!done&&document.activeElement!==inp)finish(true,0,0)},0));
+}
+syncView();
 let drag=null;
 const grid=$('#tGrid'),clearInd=()=>grid.querySelectorAll('.drop-before,.drop-after,.dragging').forEach(x=>x.classList.remove('drop-before','drop-after','dragging'));
 function dropTarget(ev){
