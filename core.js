@@ -779,7 +779,9 @@ A.renderCell=function(el,i,c,opts){
   const sw='<div class="section colsw" data-colsw style="padding:10px"><div class="row" style="align-items:center;gap:8px"><span class="hint" style="white-space:nowrap" title="다른 업체의 단가를 보는 용도입니다. 단가는 바뀌지 않습니다.">보는 업체</span><select name="csw" style="flex:1;min-width:0">'+
     ['buy','sell'].map(g=>'<optgroup label="'+(g==='buy'?'매입처':'판매처')+'">'+A.DB.columns.filter(x=>(x.group==='buy')===(g==='buy')).map(x=>'<option value="'+esc(x.key)+'"'+(x.key===c?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'<option value="__new_'+g+'">＋ 새 '+(g==='buy'?'매입처':'판매처')+' 만들기…</option></optgroup>').join('')+
     '</select><button class="btn small" type="button" data-chsup title="이 단가는 그대로 두고 소속 업체만 바꿉니다">업체 변경</button></div><p class="hint" style="margin:6px 0 0">위 목록은 다른 업체의 단가를 <b>보기</b>만 합니다. 이 단가의 업체를 바꾸려면 <b>업체 변경</b>을 누르세요.</p><div class="row" data-newcol hidden style="margin-top:8px;gap:6px"><input type="text" name="ncn" placeholder="새 업체 이름" style="flex:1;min-width:0" autocomplete="off"><button class="btn small primary" type="button" data-ncok>추가</button><button class="btn small" type="button" data-ncno>취소</button></div><p class="hint up" data-ncerr></p></div>';
-  let b=(opts.readonly?'':sw)+(opts.notice?'<div class="status-line err">'+esc(opts.notice)+'</div>':'')+'<div><div class="hint">오늘 적용 중인 단가</div><div class="now"><span class="big">'+esc(cur?A.eText(cur):'없음')+'</span>'+(cur&&A.krwNote(cur,t)?'<span class="hint">'+esc(A.krwNote(cur,t))+'</span>':'')+(cur?'<span class="tag">'+esc(cur.from)+'부터</span>':'')+'</div></div>';
+  const og=!opts.readonly&&opts.origin&&opts.origin!==c?A.COL.get(opts.origin):null;
+  const banner=og?'<div class="status-line" data-origin style="line-height:1.6">\''+esc(og.name)+'\'에서 \''+esc(col.name)+'\'(으)로 <b>보는 업체만</b> 바꿨습니다 (단가는 그대로). 이 품목의 업체 자체를 바꾸려면 새 단가 없이 아래 버튼을 누르세요.<div class="row" style="margin-top:6px;gap:6px"><button class="btn small primary" type="button" data-moveorig>'+esc(og.name)+' → '+esc(col.name)+' 업체만 바꾸기</button><button class="btn small" type="button" data-backorig>'+esc(og.name)+'(으)로 돌아가기</button></div><p class="hint up" data-moveerr style="margin:4px 0 0"></p></div>':'';
+  let b=(opts.readonly?'':sw)+banner+(opts.notice?'<div class="status-line err">'+esc(opts.notice)+'</div>':'')+'<div><div class="hint">오늘 적용 중인 단가</div><div class="now"><span class="big">'+esc(cur?A.eText(cur):'없음')+'</span>'+(cur&&A.krwNote(cur,t)?'<span class="hint">'+esc(A.krwNote(cur,t))+'</span>':'')+(cur?'<span class="tag">'+esc(cur.from)+'부터</span>':'')+'</div></div>';
   const nums=h.filter(isNum).filter(e=>(e.cur||'KRW')===lastCur);
   if(nums.length>=2)b+='<div class="chart">'+stepChart(nums)+'</div>';
   b+='<div><h2 style="margin-bottom:6px">변경 이력 <span class="hint">('+h.length+'건)</span></h2>';
@@ -797,15 +799,22 @@ A.renderCell=function(el,i,c,opts){
     '<label class="check full"><input type="checkbox" name="none"> 거래 없음으로 변경 (칸 비우기)</label></div>'+
     '<p class="hint" data-msg>적용일 이전 날짜로 보면 이전 단가가, 이후 날짜로 보면 새 단가가 나옵니다.</p><div class="row-end"><button class="btn primary" type="submit">기록하기</button></div></form>';
   el.innerHTML=b;
+  const ogEl=el.querySelector('[data-origin]');
+  if(ogEl){const er=ogEl.querySelector('[data-moveerr]'),mb=ogEl.querySelector('[data-moveorig]');let ow=false;
+    ogEl.querySelector('[data-backorig]').addEventListener('click',()=>{if(opts.onSwitch)opts.onSwitch(i,opts.origin,null);else A.renderCell(el,i,opts.origin,Object.assign({},opts,{origin:null}))});
+    mb.addEventListener('click',()=>{try{const n=A.moveEntries({from:opts.origin,to:c,item:i,overwrite:ow});
+        A.toast('업체를 바꿨습니다: '+og.name+' → '+col.name+' (기록 '+n+'건)',{action:{label:'되돌리기',fn:()=>A.undo()}});
+        if(opts.onSwitch)opts.onSwitch(i,c,null);else A.renderCell(el,i,c,Object.assign({},opts,{origin:null}))}
+      catch(e){er.textContent=e.message;if(/이미 단가가/.test(e.message)&&!ow){ow=true;mb.textContent='덮어쓰고 바꾸기'}}})}
   const swEl=el.querySelector('[data-colsw]');
   if(swEl){const sel=swEl.querySelector('select'),nr=swEl.querySelector('[data-newcol]'),ne=swEl.querySelector('[data-ncerr]'),ni=swEl.querySelector('input[name=ncn]');let newG=null;
-    const go=k=>{if(opts.onSwitch)opts.onSwitch(i,k);else A.renderCell(el,i,k,opts)};
+    const go=(k,fresh)=>{const og=fresh?null:(opts.origin||c);if(opts.onSwitch)opts.onSwitch(i,k,og);else A.renderCell(el,i,k,Object.assign({},opts,{origin:og}))};
     sel.addEventListener('change',()=>{if(sel.value.startsWith('__new_')){newG=sel.value.slice(6);nr.hidden=false;ni.placeholder='새 '+(newG==='buy'?'매입처':'판매처')+' 이름';ni.focus()}else go(sel.value)});
     swEl.querySelector('[data-ncno]').addEventListener('click',()=>{nr.hidden=true;ne.textContent='';sel.value=c});
     const make=()=>{const name=norm(ni.value);if(!name){ne.textContent='이름을 입력하세요.';return}
       if(A.DB.columns.some(x=>x.name===name)){ne.textContent='같은 이름의 업체가 있습니다.';return}
       const col=A.addColumn({name,group:newG});A.toast((newG==='buy'?'매입처':'판매처')+' '+name+'을(를) 만들었습니다. 이제 단가를 입력하세요.');go(col.key)};
-    swEl.querySelector('[data-chsup]').addEventListener('click',()=>A.changeSupplierDialog(i,c,k=>go(k)));
+    swEl.querySelector('[data-chsup]').addEventListener('click',()=>A.changeSupplierDialog(i,c,k=>go(k,true)));
     swEl.querySelector('[data-ncok]').addEventListener('click',make);ni.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();make()}});
   }
   if(opts.readonly){const fm=el.querySelector('[data-cellform]');if(fm)fm.remove();el.querySelectorAll('[data-edit],[data-del]').forEach(x=>x.remove());return}
@@ -814,7 +823,7 @@ A.renderCell=function(el,i,c,opts){
     const none=f.none.checked,raw=f.v.value.trim().replace(/,/g,''),from=f.from.value;
     if(!from){msg.textContent='적용일을 입력하세요.';msg.className='hint up';return}
     let v=null,tx=null;
-    if(!none){if(raw==='-')tx='-';else{v=Number(raw);if(raw===''||isNaN(v)){msg.textContent='새 단가를 숫자로 입력하세요. 거래를 끊는 경우 "거래 없음"을 체크하세요.';msg.className='hint up';return}}}
+    if(!none){if(raw==='-')tx='-';else{v=Number(raw);if(raw===''||isNaN(v)){msg.textContent=raw===''?'새 단가를 입력하세요. 업체만 바꾸려면 새 단가 없이 위쪽 "업체 변경" 버튼(또는 "업체만 바꾸기")을 쓰세요.':'새 단가를 숫자로 입력하세요. 거래를 끊는 경우 "거래 없음"을 체크하세요.';msg.className='hint up';return}}}
     const e={item:i,col:c,v,t:tx,cur:f.cur.value,from,reason:f.reason.value,note:f.note.value.trim()};
     const prevE=A.entryAt(i,c,from),okKey=JSON.stringify([v,tx,e.cur,from]);
     if(f.dataset.ok!==okKey){
@@ -1002,7 +1011,7 @@ function mountSalesSettings(el){
   return{refresh:fill};
 }
 /* ---------- 앱 버전 (sw.js 의 CACHE 번호와 같이 올립니다) ---------- */
-A.VERSION=27;A.BUILD='2026-11-25';
+A.VERSION=28;A.BUILD='2026-11-25';
 A.verText=()=>'v'+A.VERSION+' · '+A.BUILD;
 A.checkUpdate=async function(){
   try{
@@ -1180,11 +1189,36 @@ A.groupDialog=function(g){
       if(b.dataset.d){armBtn(b,'한 번 더 누르면 삭제',()=>{const nm=(A.COL.get(b.dataset.d)||{}).name;A.removeColumn(b.dataset.d);A.toast(nm+' 업체를 삭제했습니다. 관리 화면에서 복원할 수 있습니다.');show()})}})};
   show();
 };
-A.addColDialog=function(preset){
-  openModal('<form><h2>'+(preset==='buy'?'매입처 추가':preset==='sell'?'판매처 추가':'거래처 추가')+'</h2><label class="field"><span>거래처 이름</span><input type="text" name="nm" required></label><label class="field"><span>구분</span><select name="g"><option value="sell"'+(preset==='buy'?'':' selected')+'>판매처</option><option value="buy"'+(preset==='buy'?' selected':'')+'>매입처</option></select></label><label class="field"><span>메모 (담당자·연락처 등, 선택)</span><input type="text" name="memo" placeholder="예: 김과장 010-0000-0000"></label><p class="hint up" data-err></p><div class="row-end"><button class="btn" type="button" data-cancel>취소</button><button class="btn primary" type="submit">추가</button></div></form>',f=>{
-    const name=f.nm.value.trim();if(A.DB.columns.some(c=>c.name===name)){f.querySelector('[data-err]').textContent='같은 이름의 거래처가 있습니다.';return false}
-    A.addColumn({name,group:f.g.value,memo:norm(f.memo.value)});A.toast(name+' 거래처를 추가했습니다.');
+A.addColDialog=function(preset,opts){
+  opts=opts||{};const it=opts.item?A.ITEM.get(opts.item):null,today0=today();
+  const title=preset==='buy'?'매입처':preset==='sell'?'판매처':'거래처';
+  const sameSide=g=>A.DB.columns.filter(c=>g?(c.group==='buy')===(g==='buy'):true);
+  const exOpts=g=>sameSide(g).map(c=>{const has=it&&A.hasVal(A.entryAt(it.id,c.key,today0));return '<option value="'+esc(c.key)+'">'+esc(c.name)+(has?' (단가 있음)':'')+'</option>'}).join('');
+  openModal('<form class="addcol" autocomplete="off"><h2>'+title+' 추가'+(it?' · '+esc(A.itemName(it)):'')+'</h2>'+
+    (it?'<div class="seg" style="margin-bottom:8px"><button type="button" data-mode="ex" aria-selected="true">기존 '+title+' 선택</button><button type="button" data-mode="new" aria-selected="false">신규 등록</button></div>':'')+
+    '<label class="field"><span>구분</span><select name="g"><option value="sell"'+(preset==='buy'?'':' selected')+'>판매처</option><option value="buy"'+(preset==='buy'?' selected':'')+'>매입처</option></select></label>'+
+    (it?'<label class="field" data-ex><span>기존 업체</span><select name="ex"></select></label>':'')+
+    '<div data-newbox'+(it?' hidden':'')+'><label class="field"><span>거래처 이름</span><input type="text" name="nm"></label><label class="field"><span>메모 (담당자·연락처 등, 선택)</span><input type="text" name="memo" placeholder="예: 김과장 010-0000-0000"></label></div>'+
+    (it?'<div class="section" style="padding:10px"><b>이 품목 단가 (선택)</b><p class="hint">바로 입력하면 이 품목의 단가로 기록됩니다. 비워 두면 업체만 추가하고, 이어서 단가 입력 화면이 열립니다.</p><div class="form"><label class="field"><span>새 단가</span><input type="text" inputmode="decimal" name="v" placeholder="숫자"></label><label class="field"><span>통화</span><select name="cur" class="cursel">'+A.curOptions('KRW')+'</select></label><label class="field"><span>적용일</span><input type="date" name="from" value="'+today0+'"></label><label class="field"><span>사유</span><select name="reason">'+REASONS.map(r=>'<option'+(r==='신규 거래'?' selected':'')+'>'+esc(r)+'</option>').join('')+'</select></label></div></div>':'')+
+    '<p class="hint up" data-err></p><div class="row-end"><button class="btn" type="button" data-cancel>취소</button><button class="btn primary" type="submit">추가</button></div></form>',f=>{
+    const err=m=>{f.querySelector('[data-err]').textContent=m;return false};
+    let key=null,name='',isNew=!it||f.dataset.mode==='new';
+    if(!isNew){key=f.ex.value;if(!key)return err('기존 업체를 선택하세요.');name=A.COL.get(key).name}
+    else{name=norm(f.nm.value);if(!name)return err('거래처 이름을 입력하세요.');if(A.DB.columns.some(c=>c.name===name))return err('같은 이름의 거래처가 있습니다. "기존 업체 선택"에서 고르세요.')}
+    let e=null;
+    if(it){const raw=f.v.value.trim().replace(/,/g,'');if(raw!==''){if(raw!=='-'&&isNaN(Number(raw)))return err('단가를 숫자로 입력하세요.');e={v:raw==='-'?null:Number(raw),t:raw==='-'?'-':null,cur:f.cur.value,from:f.from.value||today0,reason:f.reason.value,note:''}}}
+    A.batch((isNew?'업체 등록 · ':'')+'단가 입력',()=>{
+      if(isNew)key=A.addColumn({name,group:f.g.value,memo:norm(f.memo.value)}).key;
+      if(e)A.addEntry(Object.assign({item:it.id,col:key},e));
+    });
+    A.toast(isNew?name+' 거래처를 추가했습니다.':name+(e?' 단가를 기록했습니다.':' 업체를 선택했습니다.'));
+    if(opts.onDone)opts.onDone(key,!!e);
   });
+  const f=document.querySelector('#modal form.addcol');if(!f||!it)return;f.dataset.mode='ex';
+  const fillEx=()=>{f.ex.innerHTML='<option value="">선택하세요</option>'+exOpts(f.g.value)};fillEx();
+  const setMode=m=>{f.dataset.mode=m;f.querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-selected',String(b.dataset.mode===m)));f.querySelector('[data-ex]').hidden=m!=='ex';f.querySelector('[data-newbox]').hidden=m!=='new'};
+  f.querySelectorAll('[data-mode]').forEach(b=>b.addEventListener('click',()=>setMode(b.dataset.mode)));
+  f.g.addEventListener('change',fillEx);setMode('ex');
 };
 
 /* ---------- 엑셀 일괄 변경 ---------- */

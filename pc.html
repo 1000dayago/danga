@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="common.css?v=27">
+<link rel="stylesheet" href="common.css?v=28">
 <style>
 /* PC: left menu + page header with save/undo + one working area; price table is Excel-like with a right-side history drawer */
 .app{display:grid;grid-template-columns:216px 1fr;min-height:100vh}
@@ -177,8 +177,8 @@ body.quickmode .grid td.v{cursor:text;outline:1px dashed transparent}body.quickm
   <div class="drawer-body" id="dBody"></div>
 </aside>
 
-<script src="core.js?v=27"></script>
-<script src="tools.js?v=27"></script>
+<script src="core.js?v=28"></script>
+<script src="tools.js?v=28"></script>
 <script>
 (function(){
 "use strict";
@@ -279,10 +279,10 @@ function renderMargin(){
 const noData=()=>{if(A.isEmpty()){A.toast('단가 데이터가 없습니다. 설정에서 엑셀을 가져오세요.');return true}return false};
 
 /* ---------- cell drawer ---------- */
-function openCell(i,c){
+function openCell(i,c,origin){
   const it=A.ITEM.get(i),col=A.COL.get(c);if(!it||!col)return;selCell={i,c};
   $('#dPath').textContent=A.itemLabel(it);$('#dModel').textContent=it.model||'(모델 없음)';$('#dCol').textContent=col.name+(col.group==='buy'?' · 매입가':' · 판매가');
-  A.renderCell($('#dBody'),i,c,{date:$('#tDate').value,readonly:A.readOnly,onSwitch:openCell});$('#drawer').hidden=false;$('#scrim').hidden=false;if(cur()==='table')renderTable();
+  A.renderCell($('#dBody'),i,c,{date:$('#tDate').value,readonly:A.readOnly,origin:origin||null,onSwitch:openCell});$('#drawer').hidden=false;$('#scrim').hidden=false;if(cur()==='table')renderTable();
 }
 function closeDrawer(){$('#drawer').hidden=true;$('#scrim').hidden=true;selCell=null;if(cur()==='table')renderTable()}
 $('#dClose').addEventListener('click',closeDrawer);$('#scrim').addEventListener('click',closeDrawer);
