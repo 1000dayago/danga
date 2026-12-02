@@ -34,9 +34,9 @@ let toastT;
 A.toast=function(msg,opt){let t=$('#toast');if(!t){t=document.createElement('div');t.id='toast';t.className='toast';t.setAttribute('role','status');document.body.appendChild(t)}t.textContent=msg;if(opt&&opt.action){const b=document.createElement('button');b.type='button';b.className='toast-act';b.textContent=opt.action.label;b.addEventListener('click',()=>{t.hidden=true;opt.action.fn()});t.appendChild(b)}t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,opt&&opt.action?8000:3800)};
 
 /* ---------- state ---------- */
-const emptyDb=()=>({columns:[],items:[],entries:[],fx:[],deleted:[],removedItems:[],removedColumns:[],log:[],fxCurs:[],groups:[],sheetLog:[]});
+const emptyDb=()=>({columns:[],items:[],entries:[],fx:[],deleted:[],removedItems:[],removedColumns:[],log:[],fxCurs:[],groups:[],sheetLog:[],stock:[]});
 const validDb=d=>d&&Array.isArray(d.columns)&&Array.isArray(d.items)&&Array.isArray(d.entries);
-const normDb=d=>{for(const k of ['fx','deleted','removedItems','removedColumns','log','fxCurs','groups','sheetLog'])if(!Array.isArray(d[k]))d[k]=[];return d};
+const normDb=d=>{for(const k of ['fx','deleted','removedItems','removedColumns','log','fxCurs','groups','sheetLog','stock'])if(!Array.isArray(d[k]))d[k]=[];return d};
 A.settings=Object.assign({clientId:'',path:'회사 폴더/단가관리',prefix:'단가DB',autoSync:true,folderId:null,folderFor:null,connected:false,lastBackup:null,userName:'',company:'',sheetNote:'',warnPct:30,lowMargin:10,basis:'hana',viewKrw:false,favs:[],sort:{},pinCats:[],insertSorted:false,salesMode:false,sharePath:'회사 폴더/단가관리/영업용',autoShare:false,shareFolderId:null,shareFolderFor:null,lastShare:null},LS.get('danga.settings')||{});
 A.readOnly=!!A.settings.salesMode;
 A.saveSettings=()=>LS.set('danga.settings',A.settings);
@@ -231,7 +231,7 @@ A.mergeDb=function(local,remote){
   const I=remoteOrder?mergeSet(remote.items,remote.removedItems,local.items,local.removedItems,'id',insertInGroup):mergeSet(local.items,local.removedItems,remote.items,remote.removedItems,'id',insertInGroup);
   const remoteCols=(remote.colsUpd||'')>(local.colsUpd||'');
   const C=remoteCols?mergeSet(remote.columns,remote.removedColumns,local.columns,local.removedColumns,'key',(a,c)=>a.push(c)):mergeSet(local.columns,local.removedColumns,remote.columns,remote.removedColumns,'key',(a,c)=>a.push(c));
-  return{itemsUpd:(local.itemsUpd||'')>(remote.itemsUpd||'')?local.itemsUpd:remote.itemsUpd,colsUpd:remoteCols?remote.colsUpd:local.colsUpd,columns:normalizeCols(C.act,pickE(local.groups,remote.groups)),items:regroup(I.act),entries:pickE(local.entries,remote.entries),fx:byId(local.fx,remote.fx),deleted:[...tomb],removedItems:I.rem,removedColumns:C.rem,log:byId(local.log,remote.log),fxCurs:[...new Set([...local.fxCurs,...remote.fxCurs])],groups:pickE(local.groups,remote.groups),sheetLog:byId(local.sheetLog,remote.sheetLog)};
+  return{itemsUpd:(local.itemsUpd||'')>(remote.itemsUpd||'')?local.itemsUpd:remote.itemsUpd,colsUpd:remoteCols?remote.colsUpd:local.colsUpd,columns:normalizeCols(C.act,pickE(local.groups,remote.groups)),items:regroup(I.act),entries:pickE(local.entries,remote.entries),fx:byId(local.fx,remote.fx),deleted:[...tomb],removedItems:I.rem,removedColumns:C.rem,log:byId(local.log,remote.log),fxCurs:[...new Set([...local.fxCurs,...remote.fxCurs])],groups:pickE(local.groups,remote.groups),sheetLog:byId(local.sheetLog,remote.sheetLog),stock:pickE(local.stock,remote.stock)};
 };
 
 /* ---------- structure edits: rename, move, delete (kept for restore), restore ---------- */
@@ -507,7 +507,7 @@ const expErr=e=>A.toast(e&&e.message?e.message:'내보내기에 실패했습니�
 A.saveBlob=(name,blob)=>{const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=name;a.rel='noopener';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000)};
 A.downloadText=(name,text)=>A.saveBlob(name,new Blob([text],{type:'application/json'}));
 A.pack=()=>JSON.stringify({app:APP,schema:SCHEMA,savedAt:nowIso(),db:A.DB});
-A.unpack=text=>{let o;try{o=JSON.parse(text)}catch(e){return null}if(o&&o.app===APP&&validDb(o.db)){if(o.kind==='share'&&!A.readOnly)return null;return normDb(o.db)}return null};
+A.unpack=text=>{let o;try{o=JSON.parse(text)}catch(e){return null}if(o&&o.app===APP&&validDb(o.db)){if(o.kind&&String(o.kind).startsWith('share')&&!A.readOnly)return null;return normDb(o.db)}return null};
 
 /* ---------- Google Drive ---------- */
 const D={token:null,exp:0};
@@ -535,6 +535,7 @@ async function api(method,url,body,headers,type){
   const t=cachedToken();if(!t)throw new Error('구글 로그인이 만료됐습니다. 다시 로그인하세요.');
   const r=await fetch(url,{method,headers:Object.assign({Authorization:'Bearer '+t},headers||{}),body});
   if(r.status===401){D.token=null;LS.del(tkey());throw new Error('구글 로그인이 만료됐습니다. 다시 로그인하세요.')}
+  if(r.status===204)return null;
   if(!r.ok){let m='';try{const j=await r.json();m=j.error&&j.error.message||''}catch(e){}
     if(r.status===403&&/has not been used|disabled/i.test(m))throw new Error('Google Cloud에서 Google Drive API가 꺼져 있습니다. README의 2단계를 확인하세요.');
     if(r.status===404)throw Object.assign(new Error('드라이브에서 파일이나 폴더를 찾지 못했습니다.'),{status:404});
@@ -586,24 +587,81 @@ A.statusText={msg:'',cls:''};
 A.status=(msg,cls)=>{A.statusText={msg,cls:cls||''};document.querySelectorAll('[data-status]').forEach(el=>{el.textContent=msg;el.className='status-line'+(cls?' '+cls:'')})};
 
 /* save: merge with whatever another device saved, then write the main file; one dated backup per day */
-A.buildShare=function(){
-  const sells=A.DB.columns.filter(c=>c.group!=='buy'),keys=new Set(sells.map(c=>c.key));
+const SHARE_KINDS={sell:{suffix:'_영업용',label:'판매 단가 (영업용)'},buy:{suffix:'_매입용',label:'매입 단가'},stock:{suffix:'_재고용',label:'재고'}};
+A.SHARE_KINDS=SHARE_KINDS;
+const shareFile=kind=>(A.settings.prefix||'단가DB').trim()+SHARE_KINDS[kind].suffix+'.json';
+A.buildShare=function(kind){
+  kind=kind||'sell';const fx=A.DB.fx.map(f=>clone(f));
+  if(kind==='stock'){
+    const used=new Set(A.DB.stock.map(s=>s.item));
+    const db={columns:[],items:A.DB.items.filter(i=>used.has(i.id)).map(i=>({id:i.id,cat1:i.cat1,cat2:i.cat2,model:i.model})),entries:[],fx:[],groups:[],deleted:[],removedItems:[],removedColumns:[],log:[],fxCurs:[],sheetLog:[],stock:A.DB.stock.map(s=>({id:s.id,item:s.item,qty:s.qty,unit:s.unit,date:s.date,note:s.note||'',at:s.at}))};
+    return JSON.stringify({app:APP,schema:SCHEMA,kind:'share-stock',savedAt:nowIso(),db});
+  }
+  const cols=A.DB.columns.filter(c=>kind==='buy'?c.group==='buy':c.group!=='buy'),keys=new Set(cols.map(c=>c.key));
   const entries=A.DB.entries.filter(e=>keys.has(e.col)&&A.ITEM.get(e.item)).map(e=>({id:e.id,item:e.item,col:e.col,v:e.v,t:e.t,cur:e.cur,from:e.from,at:e.at,base:!!e.base}));
   const used=new Set(entries.map(e=>e.item));
-  const db={columns:sells.map(c=>({key:c.key,name:c.name,group:c.group})),items:A.DB.items.filter(i=>used.has(i.id)).map(i=>({id:i.id,cat1:i.cat1,cat2:i.cat2,model:i.model})),entries,fx:A.DB.fx.map(f=>clone(f)),groups:A.DB.groups.map(g=>({id:g.id,name:g.name,keys:g.keys.filter(k=>keys.has(k))})).filter(g=>g.keys.length),deleted:[],removedItems:[],removedColumns:[],log:[],fxCurs:[...A.DB.fxCurs],sheetLog:[]};
-  return JSON.stringify({app:APP,schema:SCHEMA,kind:'share',savedAt:nowIso(),db});
+  const db={columns:cols.map(c=>({key:c.key,name:c.name,group:c.group})),items:A.DB.items.filter(i=>used.has(i.id)).map(i=>({id:i.id,cat1:i.cat1,cat2:i.cat2,model:i.model})),entries,fx,groups:kind==='buy'?[]:A.DB.groups.map(g=>({id:g.id,name:g.name,keys:g.keys.filter(k=>keys.has(k))})).filter(g=>g.keys.length),deleted:[],removedItems:[],removedColumns:[],log:[],fxCurs:[...A.DB.fxCurs],sheetLog:[],stock:[]};
+  return JSON.stringify({app:APP,schema:SCHEMA,kind:kind==='buy'?'share-buy':'share',savedAt:nowIso(),db});
 };
-A.saveShare=function(quiet){
+A.shareKinds=()=>{const k=A.settings.shareKinds||{};return Object.keys(SHARE_KINDS).filter(x=>x==='sell'?(k.sell!==false):!!k[x])};
+A.saveShare=function(quiet,only){
   if(A.readOnly)return Promise.resolve();
-  if(!A.settings.sharePath){A.toast('설정에서 영업용 파일 저장 폴더를 먼저 입력하세요.');return Promise.resolve()}
+  if(!A.settings.sharePath){A.toast('설정에서 공유 파일 저장 폴더를 먼저 입력하세요.');return Promise.resolve()}
+  const kinds=only?[].concat(only):A.shareKinds();
   return getToken(!quiet).then(()=>run(async()=>{
-    A.status('영업용 파일을 저장하는 중…');
-    const fid=await ensureFolderFor(true,true),name=shareName();
-    const ex=(await find("'"+qs(fid)+"' in parents and name = '"+qs(name)+"' and trashed = false"))[0],content=A.buildShare();
-    const r=ex?await upload({},content,ex.id):await upload({name,parents:[fid],mimeType:'application/json'},content);
+    A.status('공유 파일을 저장하는 중…');
+    const fid=await ensureFolderFor(true,true);const done=[];
+    for(const kind of kinds){const name=shareFile(kind);
+      const ex=(await find("'"+qs(fid)+"' in parents and name = '"+qs(name)+"' and trashed = false"))[0],content=A.buildShare(kind);
+      const r=ex?await upload({},content,ex.id):await upload({name,parents:[fid],mimeType:'application/json'},content);
+      A.settings.shareIds=Object.assign({},A.settings.shareIds||{},{[kind]:r.id});done.push(SHARE_KINDS[kind].label)}
     A.settings.lastShare=nowIso();A.saveSettings();
-    A.status('영업용 파일을 저장했습니다: '+name+' ('+localDT(r.modifiedTime)+')','ok');A.toast('영업용 파일을 갱신했습니다.');A.emit();
+    A.status('공유 파일을 저장했습니다: '+done.join(', ')+' ('+shortDT(A.settings.lastShare)+')','ok');A.toast('공유 파일을 갱신했습니다 ('+done.join(', ')+').');A.emit();
   })).catch(e=>{if(e&&e.message){A.status(e.message,'err');if(!quiet)A.toast(e.message)}});
+};
+/* ---- 링크 공유: 파일을 "링크가 있는 모든 사용자 · 읽기 전용"으로 열고, 보기 전용 페이지 주소를 만듭니다 ---- */
+A.shareId=kind=>(A.settings.shareIds||{})[kind]||null;
+A.shareUrl=kind=>{const id=A.shareId(kind);if(!id)return '';const base=location.href.replace(/[#?].*$/,'').replace(/[^/]*$/,'');return base+'view.html?f='+encodeURIComponent(id)+'&k='+kind+(A.settings.apiKey?'&key='+encodeURIComponent(A.settings.apiKey.trim()):'')};
+A.enableLink=function(kind){
+  const id=A.shareId(kind);if(!id){A.toast('먼저 공유 파일을 저장하세요.');return Promise.resolve(false)}
+  return getToken(true).then(()=>run(async()=>{
+    const ps=(await api('GET',DRV+'/'+id+'/permissions?fields=permissions(id,type,role)&supportsAllDrives=true')).permissions||[];
+    if(!ps.some(p=>p.type==='anyone'))await api('POST',DRV+'/'+id+'/permissions?supportsAllDrives=true',JSON.stringify({role:'reader',type:'anyone'}),{'Content-Type':'application/json'});
+    A.settings.linkOn=Object.assign({},A.settings.linkOn||{},{[kind]:true});A.saveSettings();A.emit();return true;
+  })).catch(e=>{A.toast(e.message);return false});
+};
+A.disableLink=function(kind){
+  const id=A.shareId(kind);if(!id)return Promise.resolve(false);
+  return getToken(true).then(()=>run(async()=>{
+    const ps=(await api('GET',DRV+'/'+id+'/permissions?fields=permissions(id,type)&supportsAllDrives=true')).permissions||[];
+    for(const p of ps)if(p.type==='anyone')await api('DELETE',DRV+'/'+id+'/permissions/'+p.id+'?supportsAllDrives=true');
+    A.settings.linkOn=Object.assign({},A.settings.linkOn||{},{[kind]:false});A.saveSettings();A.emit();return true;
+  })).catch(e=>{A.toast(e.message);return false});
+};
+/* 설정 화면의 "링크로 공유" 영역 */
+A.mountShareLinks=function(el){
+  const kinds=Object.keys(SHARE_KINDS);
+  function render(){
+    const sk=A.settings.shareKinds||{};
+    el.innerHTML='<h2>링크로 공유 (읽기 전용)</h2><p class="hint">공유할 자료마다 <b>파일 갱신 → 링크 켜기 → 링크 복사</b> 순서로 하면 됩니다. 받는 사람은 로그인 없이 링크만 열어 최신 자료를 볼 수 있고, 수정은 못 합니다. <b>링크를 아는 사람은 누구나 볼 수 있으니</b> 매입 단가·재고는 꼭 필요한 사람에게만 보내세요. 필요 없어지면 <b>링크 끄기</b>를 누르면 바로 막힙니다.</p>'+
+      '<label class="field"><span>링크용 구글 API 키 (한 번만 입력)</span><input type="text" name="apiKey" value="'+esc(A.settings.apiKey||'')+'" placeholder="AIza... (만드는 방법은 README의 \'링크 공유\' 참고)" autocomplete="off"></label>'+
+      '<div class="tbl-wrap"><table class="list"><tbody>'+kinds.map(k=>{const id=A.shareId(k),on=(A.settings.linkOn||{})[k];return '<tr><td><label class="check"><input type="checkbox" data-sk="'+k+'"'+((k==='sell'?sk.sell!==false:!!sk[k])?' checked':'')+'> <b>'+esc(SHARE_KINDS[k].label)+'</b></label><div class="hint">'+(id?'파일 있음'+(on?' · <b class="up">링크 켜짐</b>':' · 링크 꺼짐'):'아직 파일 없음')+'</div></td>'+
+        '<td class="r"><span class="row" style="justify-content:flex-end"><button class="btn small" type="button" data-sh="file" data-k="'+k+'">파일 갱신</button>'+(id?(on?'<button class="btn small" type="button" data-sh="copy" data-k="'+k+'">링크 복사</button><button class="btn small" type="button" data-sh="send" data-k="'+k+'">보내기</button><button class="btn small danger" type="button" data-sh="off" data-k="'+k+'">링크 끄기</button>':'<button class="btn small primary" type="button" data-sh="on" data-k="'+k+'">링크 켜기</button>'):'')+'</span></td></tr>'}).join('')+'</tbody></table></div>'+
+      '<p class="hint">체크한 자료는 "드라이브에 저장"할 때 자동으로 같이 갱신됩니다. 링크 주소는 갱신해도 바뀌지 않습니다.</p>';
+  }
+  el.addEventListener('change',ev=>{const n=ev.target;
+    if(n.name==='apiKey'){A.settings.apiKey=n.value.trim();A.saveSettings();return}
+    if(n.dataset.sk){A.settings.shareKinds=Object.assign({},A.settings.shareKinds||{},{[n.dataset.sk]:n.checked});A.saveSettings()}});
+  el.addEventListener('click',async ev=>{const b=ev.target.closest('[data-sh]');if(!b)return;const k=b.dataset.k,a=b.dataset.sh;
+    const key=()=>{if(!A.settings.apiKey){A.toast('먼저 링크용 구글 API 키를 입력하세요. (README 참고)');return false}return true};
+    if(a==='file')await A.saveShare(false,k);
+    else if(a==='on'){if(!key())return;if(await A.enableLink(k))A.toast('링크를 켰습니다. 링크 복사를 눌러 보내세요.')}
+    else if(a==='off'){if(!b.dataset.armed){b.dataset.armed='1';b.textContent='한 번 더 누르면 끄기';return}if(await A.disableLink(k))A.toast('링크를 껐습니다. 이제 이 링크로는 볼 수 없습니다.')}
+    else if(a==='copy'||a==='send'){if(!key())return;const u=A.shareUrl(k);
+      if(a==='send'&&navigator.share){try{await navigator.share({title:SHARE_KINDS[k].label,text:SHARE_KINDS[k].label+' 최신 자료',url:u})}catch(e){}}
+      else{try{await navigator.clipboard.writeText(u);A.toast('링크를 복사했습니다. 카카오톡·메일에 붙여넣으세요.')}catch(e){prompt('이 링크를 복사하세요',u)}}}
+    render()});
+  render();return{refresh:render};
 };
 A.save=function(){
   if(A.readOnly){A.toast('영업용 읽기 전용 모드에서는 저장하지 않습니다. 최신본 불러오기를 이용하세요.');return Promise.resolve()}
@@ -944,7 +1002,7 @@ function mountSalesSettings(el){
   return{refresh:fill};
 }
 /* ---------- 앱 버전 (sw.js 의 CACHE 번호와 같이 올립니다) ---------- */
-A.VERSION=25;A.BUILD='2026-11-25';
+A.VERSION=26;A.BUILD='2026-11-25';
 A.verText=()=>'v'+A.VERSION+' · '+A.BUILD;
 A.checkUpdate=async function(){
   try{
@@ -977,17 +1035,19 @@ A.mountSettings=function(el){
     '<label class="check"><input type="checkbox" name="autoSync"> 열 때 드라이브 최신본 자동 확인</label>'+
     '<div class="row"><button class="btn primary" type="button" data-act="save">드라이브에 저장</button><button class="btn" type="button" data-act="pull">최신본 불러오기</button><button class="btn" type="button" data-act="check">경로 확인</button><button class="btn" type="button" data-act="signout">로그아웃</button></div>'+
     '<div class="status-line" data-status></div></div>'+
-  '<div class="section"><h2>영업용 공유 (읽기 전용)</h2><p class="hint">영업 담당자에게 <b>매입가와 마진 없이 판매 단가만</b> 보여 주는 파일을 만듭니다. 파일이 들어 있는 폴더를 드라이브에서 담당자에게 <b>보기 권한</b>으로 공유하세요. 담당자는 이 앱을 열어 설정에서 "영업용으로 전환"을 하면 됩니다. (담당자 구글 계정은 테스트 사용자에도 추가해야 합니다.)</p>'+
+  '<div class="section"><h2>영업용 공유 (판매 단가 전용 앱 모드)</h2><p class="hint">영업 담당자에게 <b>매입가와 마진 없이 판매 단가만</b> 보여 주는 파일을 만듭니다. 파일이 들어 있는 폴더를 드라이브에서 담당자에게 <b>보기 권한</b>으로 공유하세요. 담당자는 이 앱을 열어 설정에서 "영업용으로 전환"을 하면 됩니다. (담당자 구글 계정은 테스트 사용자에도 추가해야 합니다.)</p>'+
     '<label class="field"><span>영업용 파일을 저장할 폴더</span><input type="text" name="sharePath" placeholder="예: 회사 폴더/단가관리/영업용"></label>'+
     '<label class="check"><input type="checkbox" name="autoShare"> 드라이브에 저장할 때 영업용 파일도 함께 갱신</label>'+
     '<div class="row"><button class="btn primary" type="button" data-act="share">영업용 파일 저장</button><button class="btn danger" type="button" data-act="salesmode">이 기기를 영업용으로 전환</button></div>'+
     '<p class="hint" data-sharestat></p></div>'+
+  '<div class="section" data-sharelinks></div>'+
   '<div class="section"><div class="row" style="justify-content:space-between"><h2>저장 기록 · 백업</h2><button class="btn small" type="button" data-act="list">목록 보기</button></div><div class="tbl-wrap" data-files><p class="hint">목록 보기를 누르면 저장 파일과 날짜별 백업이 나옵니다.</p></div></div>'+
   '<div class="section"><h2>단가 엑셀 가져오기</h2><p class="hint">처음 시작할 때 원본 <code>단가.xlsx</code>를 가져옵니다. 첫 시트의 양식(대구분·소구분·MODEL, D열부터 거래처)을 읽고, 시트 이름(예: 2026.04)을 기준일로 씁니다. 셀 메모의 EUR·RMB도 반영합니다.</p>'+
     '<div class="row"><label class="btn" for="xlsxIn">이 기기에서 파일 선택</label><input type="file" id="xlsxIn" accept=".xlsx,.xls" hidden></div>'+
     '<div class="row"><input type="text" name="xlsxLink" placeholder="또는 드라이브 파일 링크 붙여넣기" style="flex:1 1 220px"><button class="btn" type="button" data-act="xlsxDrive">드라이브에서 가져오기</button></div>'+
     '<div data-import></div></div>'+
   '<div class="section"><h2>백업 파일 · 초기화</h2><div class="row"><button class="btn" type="button" data-act="jsonOut">백업 파일 내려받기</button><label class="btn" for="jsonIn">백업 파일 불러오기</label><input type="file" id="jsonIn" accept=".json,application/json" hidden><button class="btn danger" type="button" data-act="wipe">이 기기 데이터 지우기</button></div><p class="hint" data-bstatus>이 기기에도 임시 보관되지만, 드라이브에 저장해야 다른 기기에서 볼 수 있습니다.</p></div>';
+  const slEl=el.querySelector('[data-sharelinks]');if(slEl)A.mountShareLinks(slEl);
   const g=n=>el.querySelector('[name="'+n+'"]');
   const fill=()=>{const ss=el.querySelector('[data-sharestat]');if(ss)ss.textContent=A.settings.lastShare?'마지막 영업용 파일 저장: '+shortDT(A.settings.lastShare):'아직 영업용 파일을 만들지 않았습니다.';g('autoShare').checked=!!A.settings.autoShare;g('insertSorted').checked=!!A.settings.insertSorted;for(const k of ['clientId','path','prefix','userName','warnPct','lowMargin','company','sheetNote','sharePath'])if(document.activeElement!==g(k))g(k).value=A.settings[k]||'';g('autoSync').checked=!!A.settings.autoSync};
   fill();
@@ -1291,6 +1351,14 @@ A.entryDialog=function(opts){
     if(n==='isel'){itemId=ev.target.value||null;fillTable()}if(n==='csel'){colKey=ev.target.value||null;fillTable()}if(n==='fq'||n==='fcat')fillTable()});
   pick();
 };
+/* ---------- 재고: 품목별 수량 기록 (기록을 쌓고, 가장 최근 것이 현재 재고) ---------- */
+A.stockHist=id=>A.DB.stock.filter(s=>s.item===id).sort((a,b)=>(a.date<b.date?-1:a.date>b.date?1:(a.at<b.at?-1:1)));
+A.stockNow=id=>{const h=A.stockHist(id);return h.length?h[h.length-1]:null};
+A.addStock=s=>{const r={id:uid('s'),item:s.item,qty:Number(s.qty),unit:s.unit||'EA',date:s.date||today(),note:s.note||'',at:nowIso(),upd:new Date().toISOString()};if(A.settings.userName)r.by=A.settings.userName;
+  A.DB.stock.push(r);const it=A.ITEM.get(r.item);logChange('재고 입력: '+(it?A.itemName(it):'')+' '+r.qty+' '+r.unit);A.touch(1,'재고 입력');return r};
+A.updateStock=(id,p)=>{const r=A.DB.stock.find(x=>x.id===id);if(!r)return false;Object.assign(r,p,{upd:new Date().toISOString()});if(p.qty!=null)r.qty=Number(p.qty);A.touch(1,'재고 수정');return true};
+A.deleteStock=id=>{A.DB.stock=A.DB.stock.filter(x=>x.id!==id);A.DB.deleted.push(id);A.touch(1,'재고 기록 삭제')};
+
 /* ---------- 업체 변경: 단가 기록을 그대로 두고 소속 업체만 바꿉니다 ---------- */
 A.moveEntries=function(o){
   const from=A.COL.get(o.from),to=A.COL.get(o.to);if(!from||!to||o.from===o.to)throw new Error('옮길 업체를 확인하세요.');

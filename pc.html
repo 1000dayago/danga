@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="common.css?v=25">
+<link rel="stylesheet" href="common.css?v=26">
 <style>
 /* PC: left menu + page header with save/undo + one working area; price table is Excel-like with a right-side history drawer */
 .app{display:grid;grid-template-columns:216px 1fr;min-height:100vh}
@@ -163,6 +163,7 @@ body.quickmode .grid td.v{cursor:text;outline:1px dashed transparent}body.quickm
       <section class="view" id="v-history" hidden></section>
       <section class="view" id="v-analysis" hidden><div id="anaBox"></div></section>
       <section class="view" id="v-margin" hidden><div id="marBox"></div></section>
+      <section class="view" id="v-stock" hidden><div id="stockBox"></div></section>
       <section class="view" id="v-tools" hidden><div id="toolsBox"></div></section>
       <section class="view" id="v-manage" hidden><div id="groupsBox"></div><div class="cols-2" id="manageBox"></div></section>
       <section class="view" id="v-setup" hidden><div class="cols-2" id="setupBox"></div></section>
@@ -176,8 +177,8 @@ body.quickmode .grid td.v{cursor:text;outline:1px dashed transparent}body.quickm
   <div class="drawer-body" id="dBody"></div>
 </aside>
 
-<script src="core.js?v=25"></script>
-<script src="tools.js?v=25"></script>
+<script src="core.js?v=26"></script>
+<script src="tools.js?v=26"></script>
 <script>
 (function(){
 "use strict";
@@ -185,6 +186,7 @@ const A=Danga,{$,esc,today,addDays}=A;
 const VIEWS_ALL=[
   {id:'home',label:'홈',icon:'home',title:'홈',desc:'오늘 확인할 것과 자주 쓰는 작업'},
   {id:'table',label:'단가표',icon:'table',title:'단가표',desc:'기준일의 전체 단가를 보고 바로 바꿉니다'},
+  {id:'stock',label:'재고',icon:'box',title:'재고',desc:'품목별 재고 수량을 입력하고 링크로 공유합니다'},
   {id:'history',label:'이력',icon:'clock',title:'변경 이력',desc:'단가가 언제, 어떻게 바뀌었는지 찾고, 한 번에 입력한 기록은 묶어서 고칩니다'},
   {id:'analysis',label:'분석',icon:'chart',title:'분석',desc:'변경 비교, 거래처 비교, 적용 예정 단가'},
   {id:'margin',label:'마진 · 환율',icon:'percent',title:'마진 · 환율',desc:'마진표, 원가 변동 시뮬레이션, 환율 관리'},
@@ -196,7 +198,7 @@ const VIEWS=A.readOnly?VIEWS_ALL.filter(v=>['table','history','tools','setup'].i
 if(A.readOnly){document.body.classList.add('ro');const g=id=>VIEWS_ALL.find(v=>v.id===id);g('setup').title='영업용 설정';g('setup').desc='영업용 폴더 연결과 최신본 불러오기';g('table').desc='판매 단가를 확인합니다 (읽기 전용)';g('tools').desc='거래처별 단가표와 내보내기'}
 $('#nav').innerHTML=VIEWS.map((v,i)=>(v.id==='table'||v.id==='tools'?'<div class="sep"></div>':'')+'<a href="#'+v.id+'" data-view="'+v.id+'">'+A.icon(v.icon,18)+'<span>'+esc(v.label)+'</span></a>').join('');
 $('#verTag').textContent=A.verText();$('#verTag').addEventListener('click',()=>A.checkUpdate());
-let selCell=null,hist,anaHub,marHub,toolsHub,homeHub,manage,setup,editOrder=false;
+let stockHub,selCell=null,hist,anaHub,marHub,toolsHub,homeHub,manage,setup,editOrder=false;
 if(A.readOnly){$('#brand').setAttribute('href','#table');$('#tHint').textContent='칸을 누르면 변경 이력을 볼 수 있습니다. (읽기 전용)'}
 
 /* ---------- price table ---------- */
@@ -313,6 +315,7 @@ function render(){
   const v=cur();
   if(v==='home')homeHub.refresh();
   else if(v==='table')renderTable();
+  else if(v==='stock')stockHub.refresh();
   else if(v==='history')hist.refresh();
   else if(v==='analysis')anaHub.refresh();
   else if(v==='margin')marHub.refresh();
@@ -408,6 +411,7 @@ if(!A.readOnly){
   const gHub=A.mountGroups($('#groupsBox')),mHub=A.mountManage($('#manageBox'));manage={refresh(){gHub.refresh();mHub.refresh()}};
 }
 toolsHub=A.mountTools($('#toolsBox'),ctx);
+if(!A.readOnly)stockHub=A.mountStock($('#stockBox'));
 setup=A.mountSettings($('#setupBox'));
 A.renderPill($('#pill'));route();A.autoSync();
 })();
