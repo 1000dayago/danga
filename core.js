@@ -718,7 +718,10 @@ A.renderCell=function(el,i,c,opts){
   opts=opts||{};const it=A.ITEM.get(i),col=A.COL.get(c);if(!it||!col){el.innerHTML='';return}
   const h=A.hist(i,c),cur=A.entryAt(i,c,today()),t=today();
   const lastCur=(h.length?h[h.length-1].cur:null)||'KRW';
-  let b=(opts.notice?'<div class="status-line err">'+esc(opts.notice)+'</div>':'')+'<div><div class="hint">오늘 적용 중인 단가</div><div class="now"><span class="big">'+esc(cur?A.eText(cur):'없음')+'</span>'+(cur&&A.krwNote(cur,t)?'<span class="hint">'+esc(A.krwNote(cur,t))+'</span>':'')+(cur?'<span class="tag">'+esc(cur.from)+'부터</span>':'')+'</div></div>';
+  const sw='<div class="section colsw" data-colsw style="padding:10px"><div class="row" style="align-items:center;gap:8px"><span class="hint" style="white-space:nowrap">업체</span><select name="csw" style="flex:1;min-width:0">'+
+    ['buy','sell'].map(g=>'<optgroup label="'+(g==='buy'?'매입처':'판매처')+'">'+A.DB.columns.filter(x=>(x.group==='buy')===(g==='buy')).map(x=>'<option value="'+esc(x.key)+'"'+(x.key===c?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'<option value="__new_'+g+'">＋ 새 '+(g==='buy'?'매입처':'판매처')+' 만들기…</option></optgroup>').join('')+
+    '</select></div><div class="row" data-newcol hidden style="margin-top:8px;gap:6px"><input type="text" name="ncn" placeholder="새 업체 이름" style="flex:1;min-width:0" autocomplete="off"><button class="btn small primary" type="button" data-ncok>추가</button><button class="btn small" type="button" data-ncno>취소</button></div><p class="hint up" data-ncerr></p></div>';
+  let b=(opts.readonly?'':sw)+(opts.notice?'<div class="status-line err">'+esc(opts.notice)+'</div>':'')+'<div><div class="hint">오늘 적용 중인 단가</div><div class="now"><span class="big">'+esc(cur?A.eText(cur):'없음')+'</span>'+(cur&&A.krwNote(cur,t)?'<span class="hint">'+esc(A.krwNote(cur,t))+'</span>':'')+(cur?'<span class="tag">'+esc(cur.from)+'부터</span>':'')+'</div></div>';
   const nums=h.filter(isNum).filter(e=>(e.cur||'KRW')===lastCur);
   if(nums.length>=2)b+='<div class="chart">'+stepChart(nums)+'</div>';
   b+='<div><h2 style="margin-bottom:6px">변경 이력 <span class="hint">('+h.length+'건)</span></h2>';
@@ -736,6 +739,16 @@ A.renderCell=function(el,i,c,opts){
     '<label class="check full"><input type="checkbox" name="none"> 거래 없음으로 변경 (칸 비우기)</label></div>'+
     '<p class="hint" data-msg>적용일 이전 날짜로 보면 이전 단가가, 이후 날짜로 보면 새 단가가 나옵니다.</p><div class="row-end"><button class="btn primary" type="submit">기록하기</button></div></form>';
   el.innerHTML=b;
+  const swEl=el.querySelector('[data-colsw]');
+  if(swEl){const sel=swEl.querySelector('select'),nr=swEl.querySelector('[data-newcol]'),ne=swEl.querySelector('[data-ncerr]'),ni=swEl.querySelector('input[name=ncn]');let newG=null;
+    const go=k=>{if(opts.onSwitch)opts.onSwitch(i,k);else A.renderCell(el,i,k,opts)};
+    sel.addEventListener('change',()=>{if(sel.value.startsWith('__new_')){newG=sel.value.slice(6);nr.hidden=false;ni.placeholder='새 '+(newG==='buy'?'매입처':'판매처')+' 이름';ni.focus()}else go(sel.value)});
+    swEl.querySelector('[data-ncno]').addEventListener('click',()=>{nr.hidden=true;ne.textContent='';sel.value=c});
+    const make=()=>{const name=norm(ni.value);if(!name){ne.textContent='이름을 입력하세요.';return}
+      if(A.DB.columns.some(x=>x.name===name)){ne.textContent='같은 이름의 업체가 있습니다.';return}
+      const col=A.addColumn({name,group:newG});A.toast((newG==='buy'?'매입처':'판매처')+' '+name+'을(를) 만들었습니다. 이제 단가를 입력하세요.');go(col.key)};
+    swEl.querySelector('[data-ncok]').addEventListener('click',make);ni.addEventListener('keydown',ev=>{if(ev.key==='Enter'){ev.preventDefault();make()}});
+  }
   if(opts.readonly){const fm=el.querySelector('[data-cellform]');if(fm)fm.remove();el.querySelectorAll('[data-edit],[data-del]').forEach(x=>x.remove());return}
   const f=el.querySelector('[data-cellform]');A.setCur(f.cur,lastCur);const d=opts.date||t;f.addEventListener('input',()=>{if(f.dataset.ok){delete f.dataset.ok;f.querySelector('button[type=submit]').textContent='기록하기'}});f.from.value=d>t?d:t;
   f.addEventListener('submit',ev=>{ev.preventDefault();const msg=f.querySelector('[data-msg]');
@@ -930,7 +943,7 @@ function mountSalesSettings(el){
   return{refresh:fill};
 }
 /* ---------- 앱 버전 (sw.js 의 CACHE 번호와 같이 올립니다) ---------- */
-A.VERSION=21;A.BUILD='2026-11-25';
+A.VERSION=22;A.BUILD='2026-11-25';
 A.verText=()=>'v'+A.VERSION+' · '+A.BUILD;
 A.checkUpdate=async function(){
   try{
