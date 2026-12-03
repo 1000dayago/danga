@@ -1143,7 +1143,7 @@ function mountSalesSettings(el){
   return{refresh:fill};
 }
 /* ---------- 앱 버전 (sw.js 의 CACHE 번호와 같이 올립니다) ---------- */
-A.VERSION=34;A.BUILD='2026-12-03';
+A.VERSION=35;A.BUILD='2026-12-03';
 A.verText=()=>'v'+A.VERSION+' · '+A.BUILD;
 A.checkUpdate=async function(){
   try{
@@ -1236,7 +1236,7 @@ A.mountSettings=function(el){
 
 /* 품목 · 거래처 추가 */
 function openModal(html,onSubmit,size){
-  let m=$('#modal');if(!m){m=document.createElement('div');m.id='modal';m.className='modal';m.innerHTML='<div class="modal-card" role="dialog" aria-modal="true"></div>';document.body.appendChild(m);m.addEventListener('click',ev=>{if(ev.target===m)A.closeModal()})}
+  let m=$('#modal');if(!m){m=document.createElement('div');m.id='modal';m.className='modal';m.innerHTML='<div class="modal-card" role="dialog" aria-modal="true"></div>';document.body.appendChild(m);let downOnBg=false;m.addEventListener('mousedown',ev=>{downOnBg=ev.target===m});m.addEventListener('touchstart',ev=>{downOnBg=ev.target===m},{passive:true});m.addEventListener('click',ev=>{if(ev.target===m&&downOnBg)A.closeModal();downOnBg=false})}
   const card=m.firstChild;card.className='modal-card'+(size?' '+size:'');card.innerHTML=html;m.hidden=false;
   const f=card.querySelector('form');f.addEventListener('submit',ev=>{ev.preventDefault();if(onSubmit(f)!==false)A.closeModal()});
   card.querySelector('[data-cancel]').addEventListener('click',A.closeModal);const first=f.querySelector('input,select');if(first)first.focus();
