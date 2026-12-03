@@ -212,6 +212,8 @@ table.list{border-collapse:collapse;width:100%;font-size:13px}
 .status-line.err{color:var(--up)}
 @media print{
   #print .pr-break{break-before:page}
+  #print th.band{font-size:8pt;letter-spacing:.3em}#print th.band.buy{background:#d9e4bd}#print th.band.sell{background:#cfe0ee}
+  #print .prgrid th.buy{background:#eef2e4}
   #print .pr-h2{font-size:12pt;margin:0 0 6px;color:#1f5c87}
   #print .pr-h2 small{font-weight:400;color:#555;font-size:8pt}
   #print .cs tr.grp td{background:#eef1f4;font-weight:600;-webkit-print-color-adjust:exact;print-color-adjust:exact}

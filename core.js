@@ -464,6 +464,102 @@ A.printPriceTable=function(d){
   A.printReport('단가표',d+' 기준 · 거래가 있는 거래처 '+cols.length+'곳 · 음영: 최근 30일 변경 · 표시 없는 금액은 원',html+'<p class="pr-note">'+(A.view.krw?'외화 단가는 '+d+' 기준 환율로 원화 환산한 값입니다.':'EUR·RMB 등 통화가 표시된 금액은 외화 단가입니다.')+'</p>');
 };
 
+/* ---------- 보고서 모델(spec): PDF · 이미지(PNG) · 공유 공통 ----------
+   spec={title,sub,nl:앞쪽 구분 열 수,band:[{t,span,k}]|null,head:[{t,k}],rows:[{g?,c:[{t,h?,k?}]}],note} */
+A.gridSpec=function(items,cols,cellFn,o){
+  o=o||{};const head=[{t:'대구분'},{t:'소구분'},{t:'MODEL'}].concat(cols.map(c=>({t:c.name,k:c.group==='buy'?'buy':''})));
+  const band=[];for(const c of cols){const t=c.group==='buy'?'매 입':'매 출',k=c.group==='buy'?'buy':'sell';const l=band[band.length-1];if(l&&l.t===t)l.span++;else band.push({t,span:1,k})}
+  const rows=items.map((it,r)=>{const p=items[r-1],n1=!p||p.cat1!==it.cat1,n2=n1||p.cat2!==it.cat2;
+    return{g:n1&&r>0,c:[{t:n1?it.cat1:'',k:'cat'+(n1?'':' cont')},{t:n2?it.cat2:'',k:'cat'+(n2?'':' cont')},{t:it.model,k:'md'}].concat(cols.map(c=>cellFn(it,c)))}});
+  return{title:o.title||'',sub:o.sub||'',nl:3,band:cols.length?band:null,head,rows,note:o.note||''};
+};
+A.specHtml=function(s){
+  const th=c=>'<th'+(c.k?' class="'+c.k+'"':'')+'>'+esc(c.t)+'</th>';
+  let h='<table class="pr prgrid"><thead>';
+  if(s.band){h+='<tr>'+s.head.slice(0,s.nl).map(c=>'<th rowspan="2">'+esc(c.t)+'</th>').join('')+s.band.map(b=>'<th class="band '+b.k+'" colspan="'+b.span+'">'+esc(b.t)+'</th>').join('')+'</tr><tr>'+s.head.slice(s.nl).map(th).join('')+'</tr>'}
+  else h+='<tr>'+s.head.map(th).join('')+'</tr>';
+  h+='</thead><tbody>';
+  if(!s.rows.length)h+='<tr><td colspan="'+s.head.length+'" class="empty-row">내용이 없습니다.</td></tr>';
+  for(const r of s.rows)h+='<tr'+(r.g?' class="grp"':'')+'>'+r.c.map(c=>'<td'+(c.k?' class="'+c.k+'"':'')+'>'+(c.h!=null?c.h:esc(c.t==null?'':c.t))+'</td>').join('')+'</tr>';
+  return h+'</tbody></table>'+(s.note?'<p class="pr-note">'+esc(s.note)+'</p>':'');
+};
+A.specPages=function(s,per){per=per||110;if(s.rows.length<=per)return[s];const n=Math.ceil(s.rows.length/per),out=[];for(let i=0;i<n;i++)out.push(Object.assign({},s,{rows:s.rows.slice(i*per,(i+1)*per),page:i+1,pages:n}));return out};
+A.specCanvas=function(s){
+  const FONT='"Noto Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif',F='12px '+FONT,FB='bold 12px '+FONT;
+  const cv=document.createElement('canvas'),m=cv.getContext('2d');m.font=F;
+  const rtl=k=>/\bsell\b|\bbuy\b|\br\b/.test(k||'');
+  const n=s.head.length,w=[];
+  for(let i=0;i<n;i++){let mx=m.measureText(s.head[i].t).width;for(const r of s.rows){const t=String(r.c[i]&&r.c[i].t!=null?r.c[i].t:'');if(t){const x=m.measureText(t).width;if(x>mx)mx=x}}w.push(Math.min(190,Math.max(46,Math.ceil(mx)+18)))}
+  const P=18,RH=25,HH=26,tableW=w.reduce((a,b)=>a+b,0),W=Math.max(380,tableW+2*P);
+  const titleH=54,H=P+titleH+(s.band?2*HH:HH)+s.rows.length*RH+(s.note?26:0)+P+18;
+  const sc=Math.max(0.5,Math.min(2,15000/Math.max(W,H)));cv.width=Math.round(W*sc);cv.height=Math.round(H*sc);
+  const g=cv.getContext('2d');g.scale(sc,sc);g.fillStyle='#fff';g.fillRect(0,0,W,H);g.textBaseline='middle';
+  g.fillStyle='#1f5c87';g.font='bold 18px '+FONT;g.fillText(s.title+(s.pages>1?'  ('+s.page+'/'+s.pages+')':''),P,P+12);
+  g.fillStyle='#444';g.font='12px '+FONT;g.fillText(s.sub||'',P,P+36);
+  const fit=(t,max)=>{t=String(t==null?'':t);if(g.measureText(t).width<=max)return t;while(t.length>1&&g.measureText(t+'…').width>max)t=t.slice(0,-1);return t+'…'};
+  const cellBox=(x,y,cw,ch,fill,text,o)=>{o=o||{};g.fillStyle=fill||'#fff';g.fillRect(x,y,cw,ch);g.strokeStyle='#9aa5b1';g.lineWidth=.6;
+    g.beginPath();g.moveTo(x,y+ch);g.lineTo(x+cw,y+ch);g.moveTo(x+cw,y);g.lineTo(x+cw,y+ch);if(!o.noTop){g.moveTo(x,y);g.lineTo(x+cw,y)}g.moveTo(x,y);g.lineTo(x,y+ch);g.stroke();
+    if(text){g.fillStyle=o.color||'#111';g.font=o.bold?FB:F;const t=fit(text,cw-10);if(o.right){g.textAlign='right';g.fillText(t,x+cw-6,y+ch/2+1)}else if(o.center){g.textAlign='center';g.fillText(t,x+cw/2,y+ch/2+1)}else{g.textAlign='left';g.fillText(t,x+6,y+ch/2+1)}g.textAlign='left'}};
+  const fillOf=k=>/\bchg\b/.test(k||'')?'#fbe3a2':/\bbuy\b/.test(k||'')?'#eef2e4':'';
+  let y=P+titleH;const xs=[P];w.forEach((c,i)=>xs.push(xs[i]+c));
+  if(s.band){
+    for(let i=0;i<s.nl;i++)cellBox(xs[i],y,w[i],2*HH,'#e9edf1',s.head[i].t,{bold:true,center:true});
+    let c=s.nl;for(const b of s.band){cellBox(xs[c],y,xs[c+b.span]-xs[c],HH,b.k==='buy'?'#d9e4bd':'#cfe0ee',b.t,{bold:true,center:true});c+=b.span}
+    y+=HH;for(let i=s.nl;i<n;i++)cellBox(xs[i],y,w[i],HH,/\bbuy\b/.test(s.head[i].k||'')?'#eef2e4':'#e9edf1',s.head[i].t,{bold:true,center:true});y+=HH;
+  }else{for(let i=0;i<n;i++)cellBox(xs[i],y,w[i],HH,/\bbuy\b/.test(s.head[i].k||'')?'#eef2e4':'#e9edf1',s.head[i].t,{bold:true,center:true});y+=HH}
+  s.rows.forEach((r,ri)=>{
+    for(let i=0;i<n;i++){const c=r.c[i]||{t:''},k=c.k||'';cellBox(xs[i],y,w[i],RH,fillOf(k),c.t,{right:rtl(k)&&!/\bcat\b/.test(k),bold:/\bcat\b/.test(k),noTop:/\bcont\b/.test(k)&&!r.g,color:/\bcat\b/.test(k)?'#111':undefined})}
+    y+=RH});
+  if(s.note){g.fillStyle='#555';g.font='11px '+FONT;g.fillText(s.note,P,y+14)}
+  g.fillStyle='#888';g.font='10px '+FONT;g.textAlign='right';g.fillText('출력 '+stampStr()+' · 단가 관리',W-P,H-P+2);g.textAlign='left';
+  return cv;
+};
+A.specBlobs=async function(specs,base){
+  const out=[];for(const sp of [].concat(specs))for(const pg of A.specPages(sp)){
+    const cv=A.specCanvas(pg);const blob=await new Promise(res=>cv.toBlob(res,'image/png'));if(!blob)throw new Error('이미지를 만들지 못했습니다.');out.push(blob)}
+  return out.map((b,i)=>({blob:b,name:base+(out.length>1?'_'+(i+1):'')+'.png'}));
+};
+/* 내보내기 창: PDF · 이미지 · 공유(휴대폰) · (선택) 엑셀 */
+A.deliver=function(specs,base,o){
+  o=o||{};specs=[].concat(specs);if(!specs.length||!specs[0].rows.length){A.toast('내보낼 내용이 없습니다.');return}
+  const canShare=typeof navigator!=='undefined'&&typeof navigator.share==='function'&&typeof File==='function';
+  const n=specs.reduce((a,s)=>a+s.rows.length,0);
+  A.openModal('<form autocomplete="off"><h2>'+esc(o.heading||'PDF · 이미지로 내보내기')+'</h2><p class="hint">'+esc(o.title||specs[0].title)+' · '+n+'행'+(specs.length>1?' · '+specs.length+'장 묶음':'')+'</p>'+
+    '<div class="grid-btns"><button type="button" class="btn primary" data-dv="pdf">PDF로 저장</button><button type="button" class="btn" data-dv="png">이미지(PNG)로 저장</button>'+(canShare?'<button type="button" class="btn" data-dv="share">공유하기</button>':'')+(o.xlsx?'<button type="button" class="btn" data-dv="xlsx">엑셀로 저장</button>':'')+'</div>'+
+    '<p class="hint">PDF: 열리는 인쇄 창에서 "대상 → PDF로 저장"을 고르세요. 이미지는 한 장에 약 110행씩 나뉩니다.'+(canShare?' 공유하기는 카카오톡·메일·문자 등으로 바로 보냅니다.':'')+'</p><p class="hint up" data-err></p><div class="row-end"><button class="btn" type="button" data-cancel>닫기</button></div></form>',()=>false);
+  const f=document.querySelector('#modal form');
+  f.addEventListener('click',async ev=>{const b=ev.target.closest('[data-dv]');if(!b)return;const k=b.dataset.dv;
+    if(k==='pdf'){A.closeModal();A.printReport(o.title||specs[0].title,o.sub||specs[0].sub,specs.map((s,i)=>'<section class="'+(i?'pr-break':'')+'">'+(specs.length>1?'<h2 class="pr-h2">'+esc(s.title)+' <small>'+esc(s.sub||'')+'</small></h2>':'')+A.specHtml(s)+'</section>').join(''));return}
+    if(k==='xlsx'){A.closeModal();o.xlsx();return}
+    b.disabled=true;const old=b.textContent;b.textContent='만드는 중…';
+    try{const files=await A.specBlobs(specs,base);
+      if(k==='share'){const fl=files.map(x=>new File([x.blob],x.name,{type:'image/png'}));
+        if(navigator.canShare&&!navigator.canShare({files:fl})){files.forEach(x=>A.saveBlob(x.name,x.blob));A.toast('이 기기에서는 바로 공유할 수 없어 이미지로 저장했습니다.')}
+        else{try{await navigator.share({files:fl,title:o.title||specs[0].title});A.closeModal()}catch(e){if(e&&e.name!=='AbortError'){files.forEach(x=>A.saveBlob(x.name,x.blob));A.toast('공유하지 못해 이미지로 저장했습니다.')}}}}
+      else{files.forEach(x=>A.saveBlob(x.name,x.blob));A.toast('이미지 '+files.length+'장을 저장했습니다.');A.closeModal()}
+    }catch(e){f.querySelector('[data-err]').textContent=e.message||'실패했습니다.'}
+    b.disabled=false;b.textContent=old});
+};
+/* 단가표 (매 입 / 매 출 띠, 대구분·소구분·MODEL) */
+A.priceSpec=function(d,o){
+  o=o||{};const items=A.DB.items.filter(it=>A.matchItem(it,o.q||'',o.cat||''));
+  let cols=A.DB.columns.filter(c=>(o.view==='sell'?c.group!=='buy':o.view==='buy'?c.group==='buy':true)&&items.some(it=>A.hasVal(A.entryAt(it.id,c.key,d))));
+  const rows=items.filter(it=>cols.some(c=>A.hasVal(A.entryAt(it.id,c.key,d))));
+  const since=addDays(d,-30);
+  const s=A.gridSpec(rows,cols,(it,c)=>{const e=A.entryAt(it.id,c.key,d);const txt=e&&!isNum(e)&&e.t&&e.t.length>3;
+    return{t:A.hasVal(e)?(isNum(e)?(()=>{const cv=A.krwValue(e,d);return cv!=null&&(e.cur&&e.cur!=='KRW')?fmtN(cv):(e.cur&&e.cur!=='KRW'?e.cur+' '+fmtN(e.v):fmtN(e.v))})():(e.t||'')):'',h:A.hasVal(e)?A.eHtml(e,d):'',k:(txt?'txt':'r')+(c.group==='buy'?' buy':'')+(A.isChanged(e,since)?' chg':'')}},
+    {title:o.title||'단가표',sub:(o.sub||d.replace(/-/g,'.')+' 기준')+' · 거래처 '+cols.length+'곳 · 음영: 최근 30일 변경',note:A.view.krw?'외화 단가는 '+d+' 기준 환율로 원화 환산한 값입니다.':'EUR·RMB 등 통화가 표시된 금액은 외화 단가입니다.'});
+  return s;
+};
+/* 재고표 */
+A.stockSpec=function(o){
+  o=o||{};const items=A.DB.items.filter(it=>A.matchItem(it,o.q||'',o.cat||'')&&A.stockNow(it.id));
+  const s=A.gridSpec(items,[],()=>null,{title:'재고 현황',sub:A.today().replace(/-/g,'.')+' 기준'});
+  s.head=s.head.concat([{t:'수량',k:'r'},{t:'단위'},{t:'기준일'},{t:'메모'}]);
+  s.band=[{t:'재 고',span:4,k:'sell'}];
+  s.rows.forEach((r,i)=>{const st=A.stockNow(items[i].id);r.c.push({t:fmtN(st.qty),k:'r'},{t:st.unit},{t:st.date},{t:st.note||''})});
+  return s;
+};
 /* 마진표 */
 function marginRows(d,basis){
   const out=[];
@@ -1011,7 +1107,7 @@ function mountSalesSettings(el){
   return{refresh:fill};
 }
 /* ---------- 앱 버전 (sw.js 의 CACHE 번호와 같이 올립니다) ---------- */
-A.VERSION=28;A.BUILD='2026-11-25';
+A.VERSION=29;A.BUILD='2026-12-03';
 A.verText=()=>'v'+A.VERSION+' · '+A.BUILD;
 A.checkUpdate=async function(){
   try{

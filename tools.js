@@ -205,7 +205,7 @@ A.customerSheetDialog=function(opts){
     '<div class="section" style="padding:10px"><b>1. 거래처 (여러 곳 선택 가능)</b><div class="row"><button type="button" class="btn small" data-sel="all">전체</button><button type="button" class="btn small" data-sel="none">해제</button>'+A.groupButtons()+'</div><div class="chkgrid" data-cols></div></div>'+
     '<div class="section" style="padding:10px"><b>2. 내용</b><div class="form"><label class="field"><span>기준일</span><input type="date" name="d" value="'+esc(d0)+'"></label><label class="field"><span>포함할 품목</span><select name="scope"><option value="">단가가 있는 전체 품목</option><option value="30">최근 30일 변경분만</option><option value="90">최근 90일 변경분만</option><option value="365">최근 1년 변경분만</option></select></label><label class="field"><span>외화 단가 표시</span><select name="krw"><option value="">원래 통화</option><option value="1"'+(A.view.krw?' selected':'')+'>원화로 환산</option></select></label></div><div class="row"><label class="check"><input type="checkbox" name="showFrom" checked> 적용일 열</label><label class="check"><input type="checkbox" name="showPrev"> 변경 전 단가 열</label></div></div>'+
     '<div class="section" style="padding:10px"><b>3. 머리글</b><div class="form"><label class="field"><span>회사명</span><input type="text" name="company" value="'+esc(A.settings.company||'')+'"></label><label class="field"><span>안내 문구</span><input type="text" name="note" value="'+esc(A.settings.sheetNote||'')+'" placeholder="예: 부가세 별도"></label></div></div>'+
-    '<p class="hint up" data-err></p><div class="row-end"><button class="btn" type="button" data-cancel>닫기</button><button class="btn" type="button" data-go="xlsx">엑셀로 저장</button><button class="btn primary" type="button" data-go="pdf">PDF로 저장</button></div></form>',()=>false,'wide');
+    '<p class="hint up" data-err></p><div class="row-end"><button class="btn" type="button" data-cancel>닫기</button><button class="btn" type="button" data-go="xlsx">엑셀로 저장</button><button class="btn primary" type="button" data-go="pdf">PDF · 이미지 · 공유</button></div></form>',()=>false,'wide');
   const f=document.querySelector('#modal form.csform'),colsEl=f.querySelector('[data-cols]');
   const preSel=new Set(opts.keys||[]);
   function drawCols(){const d=f.d.value||d0,keep=new Set([...colsEl.querySelectorAll('input:checked')].map(x=>x.value));
@@ -231,13 +231,13 @@ A.customerSheetDialog=function(opts){
         const rows=s.rows.map(r=>{const x=disp(r.e,d,krw);return [r.it.cat1,r.it.cat2,r.it.model,x.num!=null?x.num:x.txt].concat(anyF?[A.curLabel(x.cur)]:[],showPrev?[r.prev&&A.hasVal(r.prev)?disp(r.prev,d,krw).num:'']:[],showFrom?[r.e.base?'':r.e.from]:[])});
         return{name:sheetName(s.col.name,used),title:(company?company+' · ':'')+s.col.name+' 단가표',subtitle:d+' 기준'+scopeTxt+(note?' · '+note:''),head,rows,widths:[12,12,20,11,6,11,11].slice(0,head.length),num:[3,5]}})).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message));
     }else{
-      const tbl=s=>{const anyF=s.rows.some(r=>disp(r.e,d,krw).cur!=='KRW'),cols=2+(anyF?1:0)+(showPrev?1:0)+(showFrom?1:0);
-        let h='<table class="pr cs"><thead><tr><th>MODEL</th><th class="r">단가'+(anyF?'':' (원)')+'</th>'+(anyF?'<th>통화</th>':'')+(showPrev?'<th class="r">변경 전</th>':'')+(showFrom?'<th>적용일</th>':'')+'</tr></thead><tbody>';
-        let last='';for(const r of s.rows){const g=A.itemLabel(r.it);if(g!==last){h+='<tr class="grp"><td colspan="'+cols+'">'+esc(g)+'</td></tr>';last=g}
-          const x=disp(r.e,d,krw);h+='<tr><td class="md">'+esc(r.it.model)+'</td><td class="r">'+esc(x.txt)+'</td>'+(anyF?'<td>'+esc(A.curLabel(x.cur))+'</td>':'')+(showPrev?'<td class="r">'+(r.prev&&A.hasVal(r.prev)?esc(disp(r.prev,d,krw).txt):'')+'</td>':'')+(showFrom?'<td>'+(r.e.base?'':esc(r.e.from))+'</td>':'')+'</tr>'}
-        return h+'</tbody></table>'+(note?'<p class="pr-note">'+esc(note)+'</p>':'')};
-      if(sheets.length===1)A.printReport((company?company+' · ':'')+sheets[0].col.name+' 단가표',d+' 기준 · 품목 '+sheets[0].rows.length+'개'+scopeTxt,tbl(sheets[0]));
-      else A.printReport((company?company+' · ':'')+'거래처별 단가표',d+' 기준 · 거래처 '+sheets.length+'곳'+scopeTxt,sheets.map((s,i)=>'<section class="'+(i?'pr-break':'')+'"><h2 class="pr-h2">'+esc(s.col.name)+' <small>품목 '+s.rows.length+'개</small></h2>'+tbl(s)+'</section>').join(''));
+      const specs=sheets.map(s=>{const anyF=s.rows.some(r=>disp(r.e,d,krw).cur!=='KRW');
+        const sp=A.gridSpec(s.rows.map(r=>r.it),[s.col],()=>({t:''}),{title:(company?company+' · ':'')+s.col.name+' 단가표',sub:d.replace(/-/g,'.')+' 기준 · 품목 '+s.rows.length+'개'+scopeTxt,note:note});
+        sp.head=sp.head.slice(0,3).concat([{t:s.col.name,k:'r'}],anyF?[{t:'통화'}]:[],showPrev?[{t:'변경 전',k:'r'}]:[],showFrom?[{t:'적용일'}]:[]);
+        sp.band=[{t:'매 출',span:sp.head.length-3,k:'sell'}];
+        sp.rows.forEach((r,i)=>{const x=disp(s.rows[i].e,d,krw),pv=s.rows[i].prev;r.c=r.c.slice(0,3).concat([{t:x.txt,k:'r'}],anyF?[{t:A.curLabel(x.cur)}]:[],showPrev?[{t:pv&&A.hasVal(pv)?disp(pv,d,krw).txt:'',k:'r'}]:[],showFrom?[{t:s.rows[i].e.base?'':s.rows[i].e.from}]:[])});
+        return sp});
+      A.closeModal();A.deliver(specs,'거래처별단가표_'+(sheets.length===1?sheets[0].col.name.replace(/[\\/:*?"<>|\s]+/g,'_')+'_':'')+d,{heading:'거래처 단가표 내보내기',title:(company?company+' · ':'')+(sheets.length===1?sheets[0].col.name+' 단가표':'거래처별 단가표 '+sheets.length+'곳')});
     }
   });
 };
@@ -245,11 +245,11 @@ A.customerSheetDialog=function(opts){
 /* ---------- 내보내기 ---------- */
 A.exportDialog=function(opts){
   if(noData())return;const d0=(opts&&opts.date)||today();
-  A.openModal('<form autocomplete="off"><h2>내보내기</h2><label class="field"><span>기준일</span><input type="date" name="d" value="'+esc(d0)+'"></label><label class="check"><input type="checkbox" name="krw"'+(A.view.krw?' checked':'')+'> 외화 단가를 원화로 환산해서 내보내기</label>'+
-    '<div class="grid-btns"><button type="button" class="btn" data-x="px">단가표 엑셀</button><button type="button" class="btn" data-x="pp">단가표 PDF</button>'+(A.readOnly?'':'<button type="button" class="btn" data-x="mx">마진표 엑셀</button><button type="button" class="btn" data-x="mp">마진표 PDF</button>')+'</div><p class="hint">변경 이력과 두 날짜 비교는 각 화면에서 내보냅니다. 거래처에 보낼 단가표는 "거래처별 단가표"를 이용하세요.</p><div class="row-end"><button class="btn" type="button" data-cancel>닫기</button></div></form>',()=>false);
+  A.openModal('<form autocomplete="off"><h2>내보내기</h2><label class="field"><span>기준일</span><input type="date" name="d" value="'+esc(d0)+'"></label><div class="form"><label class="field"><span>대구분</span><select name="cat"><option value="">전체</option>'+A.cats().map(c=>'<option>'+esc(c)+'</option>').join('')+'</select></label><label class="field"><span>특정 품목 (모델 일부)</span><input type="search" name="q" placeholder="비우면 전체"></label><label class="field"><span>보기</span><select name="view"><option value="">매입 + 판매</option><option value="sell">판매 단가만</option><option value="buy">매입 단가만</option></select></label></div><label class="check"><input type="checkbox" name="krw"'+(A.view.krw?' checked':'')+'> 외화 단가를 원화로 환산해서 내보내기</label>'+
+    '<div class="grid-btns"><button type="button" class="btn" data-x="px">단가표 엑셀</button><button type="button" class="btn primary" data-x="pp">단가표 PDF · 이미지 · 공유</button>'+(A.readOnly?'':'<button type="button" class="btn" data-x="mx">마진표 엑셀</button><button type="button" class="btn" data-x="mp">마진표 PDF</button>')+'</div><p class="hint">변경 이력과 두 날짜 비교는 각 화면에서 내보냅니다. 거래처에 보낼 단가표는 "거래처별 단가표"를 이용하세요.</p><div class="row-end"><button class="btn" type="button" data-cancel>닫기</button></div></form>',()=>false);
   const f=document.querySelector('#modal form');
   f.addEventListener('click',ev=>{const b=ev.target.closest('[data-x]');if(!b)return;const d=f.d.value||d0;if(f.krw.checked!==A.view.krw)A.setKrw(f.krw.checked);
-    const x=b.dataset.x;if(x==='px')A.exportXlsx(d).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message));else if(x==='pp')A.printPriceTable(d);else if(x==='mx')A.exportMarginXlsx(d,A.basis()).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message));else A.printMargin(d,A.basis())});
+    const x=b.dataset.x;if(x==='px')A.exportXlsx(d).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message));else if(x==='pp'){const o={q:f.q.value.trim(),cat:f.cat.value,view:f.view.value};const sp=A.priceSpec(d,o);const tt=[o.cat,o.q].filter(Boolean).join(' · ');if(tt)sp.title='단가표 · '+tt;A.closeModal();A.deliver([sp],'단가표_'+(tt?tt.replace(/[\\/:*?"<>|\s]+/g,'_')+'_':'')+d,{xlsx:()=>A.exportXlsx(d).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message))})}else if(x==='mx')A.exportMarginXlsx(d,A.basis()).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message));else A.printMargin(d,A.basis())});
 };
 
 
@@ -273,7 +273,7 @@ A.mountStock=function(el){
   function render(){
     const items=A.DB.items.filter(it=>A.matchItem(it,q,cat)&&(!only||A.stockNow(it.id)));
     const withS=A.DB.items.filter(it=>A.stockNow(it.id)).length;
-    el.innerHTML='<div class="toolbar"><label class="field grow"><span>품목 검색</span><input type="search" data-q value="'+esc(q)+'" placeholder="모델 일부"></label><label class="field"><span>대구분</span><select data-cat><option value="">전체</option>'+A.cats().map(c=>'<option'+(c===cat?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" data-only'+(only?' checked':'')+'> 재고 기록 있는 것만</label><button class="btn small" type="button" data-xl>엑셀로 저장</button></div>'+
+    el.innerHTML='<div class="toolbar"><label class="field grow"><span>품목 검색</span><input type="search" data-q value="'+esc(q)+'" placeholder="모델 일부"></label><label class="field"><span>대구분</span><select data-cat><option value="">전체</option>'+A.cats().map(c=>'<option'+(c===cat?' selected':'')+'>'+esc(c)+'</option>').join('')+'</select></label><label class="check"><input type="checkbox" data-only'+(only?' checked':'')+'> 재고 기록 있는 것만</label><button class="btn small" type="button" data-xl>엑셀로 저장</button><button class="btn small primary" type="button" data-xs>PDF · 이미지 · 공유</button></div>'+
       '<p class="hint">품목 '+A.DB.items.length+'개 중 재고 기록이 있는 품목 '+withS+'개'+(ro()?'':' · 수량 칸에 숫자를 입력하고 Enter를 누르면 오늘 날짜로 기록됩니다. 이력은 "기록" 버튼에서 봅니다.')+'</p>'+
       '<div class="tbl-wrap"><table class="list stocktbl"><thead><tr><th>품목</th><th class="r">현재 수량</th><th>단위</th><th>기준일</th><th>메모</th><th></th></tr></thead><tbody>'+
       (items.length?items.map(it=>{const s=A.stockNow(it.id);return '<tr><td>'+esc(A.itemLabel(it))+'</td><td class="r">'+(ro()?'<b class="num">'+(s?esc(A.fmtN(s.qty)):'-')+'</b>':'<input type="text" inputmode="decimal" class="sq" data-sq="'+esc(it.id)+'" value="'+(s?esc(String(s.qty)):'')+'" placeholder="-" style="width:90px;text-align:right">')+'</td><td>'+esc(s?s.unit:'')+'</td><td class="num hint">'+esc(s?s.date:'')+'</td><td class="hint">'+esc(s?s.note||'':'')+'</td><td class="r"><button class="btn small" type="button" data-sh="'+esc(it.id)+'">기록</button></td></tr>'}).join(''):'<tr><td colspan="6" class="hint">조건에 맞는 품목이 없습니다.</td></tr>')+'</tbody></table></div>';
@@ -285,6 +285,7 @@ A.mountStock=function(el){
     const last=A.stockNow(id);if(last&&last.qty===Number(raw)&&last.date===A.today())return;
     A.addStock({item:id,qty:Number(raw),unit:last?last.unit:'EA',date:A.today(),note:''});A.toast(A.itemName(A.ITEM.get(id))+' 재고 '+raw+'(으)로 기록했습니다.',{action:{label:'되돌리기',fn:()=>A.undo()}})});
   el.addEventListener('click',ev=>{const h=ev.target.closest('[data-sh]');if(h){stockDialog(h.dataset.sh);return}
+    if(ev.target.closest('[data-xs]')){const sp=A.stockSpec({q,cat});A.deliver([sp],'재고_'+A.today(),{heading:'재고표 내보내기'});return}
     if(ev.target.closest('[data-xl]')){const rows=A.DB.items.map(it=>{const s=A.stockNow(it.id);return s?[it.cat1,it.cat2,it.model,s.qty,s.unit,s.date,s.note||'']:null}).filter(Boolean);
       A.exportBook('재고_'+A.today()+'.xlsx',[{name:'재고',title:'재고 현황',subtitle:A.today()+' 기준',head:['대구분','소구분','모델','수량','단위','기준일','메모'],rows,widths:[14,14,22,10,8,12,20],num:[3]}]).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message))}});
   A.onChange(()=>{if(el.isConnected&&!el.contains(document.activeElement))render()});
