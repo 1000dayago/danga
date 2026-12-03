@@ -158,6 +158,7 @@ A.sameVal=(a,b)=>JSON.stringify(a?[a.v,a.t,a.cur]:null)===JSON.stringify(b?[b.v,
 A.isChanged=(e,since)=>!!(e&&since&&!e.base&&e.from>since&&!A.sameVal(A.prevOf(e),e));
 A.itemLabel=it=>[it.cat1,it.cat2].filter(Boolean).join(' › ');
 A.itemName=it=>it.model||it.cat2||it.cat1;
+A.byName=a=>a.slice().sort((x,y)=>String(x.name).localeCompare(String(y.name),'ko'));
 A.cats=()=>[...new Set(A.DB.items.map(i=>i.cat1))];
 A.fxAt=(d,cur)=>{if(!cur||cur==='KRW')return 1;let r=null;for(const f of [...A.DB.fx].sort((a,b)=>a.date<b.date?-1:1)){if(f.date<=d&&f[cur]>0)r=f[cur]}return r};
 A.matchItem=(it,q,cat)=>{if(cat&&it.cat1!==cat)return false;if(!q)return true;q=q.toLowerCase().replace(/\s+/g,'');return (it.model+' '+it.cat1+' '+it.cat2).toLowerCase().replace(/\s+/g,'').includes(q)};
@@ -402,7 +403,42 @@ A.parseWorkbook=function(X,wb){
   return{db:{columns:cols.map(({key,name,group})=>({key,name,group})),items,entries,fx:[],deleted:[]},sheetName,base,count:entries.length};
 };
 A.importXlsxBuffer=async function(buf){const X=await A.loadXlsx();const wb=X.read(buf,{type:'array'});return A.parseWorkbook(X,wb)};
-A.exportXlsx=async function(d){
+/* 단가표 엑셀: 원본 단가.xlsx 와 같은 서식 (ExcelJS: 색·병합·테두리 지원) */
+const EXJS_SRC='https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js';let exjsP=null;
+A.loadExcelJs=()=>{if(window.ExcelJS)return Promise.resolve(window.ExcelJS);if(!exjsP)exjsP=new Promise((res,rej)=>{const s=document.createElement('script');s.src=EXJS_SRC;s.onload=()=>res(window.ExcelJS);s.onerror=()=>{exjsP=null;rej(new Error('엑셀 서식 도구를 불러오지 못했습니다. 인터넷 연결을 확인하세요.'))};document.head.appendChild(s)});return exjsP};
+A.exportPriceXlsx=async function(d,o){
+  o=o||{};const E=await A.loadExcelJs();
+  const items=A.DB.items.filter(it=>A.matchItem(it,o.q||'',o.cat||''));
+  const filtered=!!(o.q||o.cat||o.view);
+  const cols=A.DB.columns.filter(c=>(o.view==='sell'?c.group!=='buy':o.view==='buy'?c.group==='buy':true)&&(!filtered||items.some(it=>A.hasVal(A.entryAt(it.id,c.key,d)))));
+  const rows=filtered?items.filter(it=>cols.some(c=>A.hasVal(A.entryAt(it.id,c.key,d)))):items;
+  const wb=new E.Workbook(),ws=wb.addWorksheet(d.slice(0,7).replace('-','.'),{views:[{state:'frozen',xSplit:3,ySplit:2}]});
+  const FONT='Malgun Gothic',GREY='FFD9D9D9',M={style:'medium'},T={style:'thin'};
+  const fill=rgb=>({type:'pattern',pattern:'solid',fgColor:{argb:rgb}});
+  const nc=3+cols.length;
+  ws.getColumn(1).width=9.7;ws.getColumn(2).width=13;ws.getColumn(3).width=17;
+  cols.forEach((c,i)=>{ws.getColumn(4+i).width=Math.max(9.9,Math.min(16,c.name.length*1.6+2))});
+  const style=(cell,o2)=>{cell.font={name:FONT,size:o2.sz||10,bold:true};cell.alignment={horizontal:'center',vertical:'middle',wrapText:true};if(o2.fill)cell.fill=fill(o2.fill);cell.border={left:o2.b||T,right:o2.b||T,top:o2.b||T,bottom:o2.b||T};if(o2.nf)cell.numFmt=o2.nf};
+  ws.getRow(1).height=30;ws.getRow(2).height=30;
+  ['대구분','소구분','MODEL'].forEach((t,i)=>{ws.getCell(1,i+1).value=t;ws.mergeCells(1,i+1,2,i+1);style(ws.getCell(1,i+1),{fill:GREY,b:M});style(ws.getCell(2,i+1),{fill:GREY,b:M})});
+  let ci=4;while(ci<=nc){const g=cols[ci-4].group==='buy';let n=1;while(ci+n<=nc&&(cols[ci+n-4].group==='buy')===g)n++;
+    ws.getCell(1,ci).value=g?'매  입':'매   출';if(n>1)ws.mergeCells(1,ci,1,ci+n-1);for(let k=0;k<n;k++)style(ws.getCell(1,ci+k),{fill:GREY,b:M,sz:13});ci+=n}
+  cols.forEach((c,i)=>{const cell=ws.getCell(2,4+i);cell.value=c.group==='buy'?c.name+'\n매입가':c.name;style(cell,{fill:c.group==='buy'?'FFFFC000':'FF92D050',b:M,sz:c.name.length>6?9:10})});
+  const notes=[];
+  rows.forEach((it,r)=>{const rr=3+r;ws.getRow(rr).height=28.5;
+    ws.getCell(rr,1).value=it.cat1;ws.getCell(rr,2).value=it.cat2;ws.getCell(rr,3).value=it.model;
+    for(let k=1;k<=3;k++)style(ws.getCell(rr,k),{fill:GREY});
+    cols.forEach((c,i)=>{const e=A.entryAt(it.id,c.key,d),cell=ws.getCell(rr,4+i);
+      if(isNum(e)){const cv=A.krwValue(e,d);cell.value=cv!=null?cv:e.v;if(cv==null&&e.cur&&e.cur!=='KRW')notes.push([cell,e.cur])}else if(e&&e.t)cell.value=e.t;
+      style(cell,{nf:'#,##0.##'})})});
+  const span=(col)=>{for(let r=0;r<rows.length;){let n=1;while(r+n<rows.length&&rows[r+n].cat1===rows[r].cat1&&(col===1||rows[r+n].cat2===rows[r].cat2))n++;if(n>1)ws.mergeCells(3+r,col,3+r+n-1,col);r+=n}};
+  span(1);span(2);
+  notes.forEach(([cell,cur])=>{cell.note=cur+' 환율 없이 원래 통화 값'});
+  const buf=await wb.xlsx.writeBuffer();
+  A.saveBlob('단가표_'+d+'.xlsx',new Blob([buf],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+};
+A.exportXlsx=async function(d,o){try{return await A.exportPriceXlsx(d,o)}catch(e){if(!/불러오지/.test(e.message))throw e;return A.exportXlsxPlain(d)}};
+A.exportXlsxPlain=async function(d){
   const X=await A.loadXlsx();const cols=A.DB.columns,its=A.DB.items;
   const aoa=[['대구분','소구분','MODEL'].concat(cols.map(c=>c.name+(c.group==='buy'?'\n매입가':'')))];
   const notes=[];
@@ -873,7 +909,7 @@ A.renderCell=function(el,i,c,opts){
   const h=A.hist(i,c),cur=A.entryAt(i,c,today()),t=today();
   const lastCur=(h.length?h[h.length-1].cur:null)||'KRW';
   const sw='<div class="section colsw" data-colsw style="padding:10px"><div class="row" style="align-items:center;gap:8px"><span class="hint" style="white-space:nowrap" title="다른 업체의 단가를 보는 용도입니다. 단가는 바뀌지 않습니다.">보는 업체</span><select name="csw" style="flex:1;min-width:0">'+
-    ['buy','sell'].map(g=>'<optgroup label="'+(g==='buy'?'매입처':'판매처')+'">'+A.DB.columns.filter(x=>(x.group==='buy')===(g==='buy')).map(x=>'<option value="'+esc(x.key)+'"'+(x.key===c?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'<option value="__new_'+g+'">＋ 새 '+(g==='buy'?'매입처':'판매처')+' 만들기…</option></optgroup>').join('')+
+    ['buy','sell'].map(g=>'<optgroup label="'+(g==='buy'?'매입처':'판매처')+'">'+A.byName(A.DB.columns.filter(x=>(x.group==='buy')===(g==='buy'))).map(x=>'<option value="'+esc(x.key)+'"'+(x.key===c?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'<option value="__new_'+g+'">＋ 새 '+(g==='buy'?'매입처':'판매처')+' 만들기…</option></optgroup>').join('')+
     '</select><button class="btn small" type="button" data-chsup title="이 단가는 그대로 두고 소속 업체만 바꿉니다">업체 변경</button></div><p class="hint" style="margin:6px 0 0">위 목록은 다른 업체의 단가를 <b>보기</b>만 합니다. 이 단가의 업체를 바꾸려면 <b>업체 변경</b>을 누르세요.</p><div class="row" data-newcol hidden style="margin-top:8px;gap:6px"><input type="text" name="ncn" placeholder="새 업체 이름" style="flex:1;min-width:0" autocomplete="off"><button class="btn small primary" type="button" data-ncok>추가</button><button class="btn small" type="button" data-ncno>취소</button></div><p class="hint up" data-ncerr></p></div>';
   const og=!opts.readonly&&opts.origin&&opts.origin!==c?A.COL.get(opts.origin):null;
   const banner=og?'<div class="status-line" data-origin style="line-height:1.6">\''+esc(og.name)+'\'에서 \''+esc(col.name)+'\'(으)로 <b>보는 업체만</b> 바꿨습니다 (단가는 그대로). 이 품목의 업체 자체를 바꾸려면 새 단가 없이 아래 버튼을 누르세요.<div class="row" style="margin-top:6px;gap:6px"><button class="btn small primary" type="button" data-moveorig>'+esc(og.name)+' → '+esc(col.name)+' 업체만 바꾸기</button><button class="btn small" type="button" data-backorig>'+esc(og.name)+'(으)로 돌아가기</button></div><p class="hint up" data-moveerr style="margin:4px 0 0"></p></div>':'';
@@ -1107,7 +1143,7 @@ function mountSalesSettings(el){
   return{refresh:fill};
 }
 /* ---------- 앱 버전 (sw.js 의 CACHE 번호와 같이 올립니다) ---------- */
-A.VERSION=29;A.BUILD='2026-12-03';
+A.VERSION=30;A.BUILD='2026-12-03';
 A.verText=()=>'v'+A.VERSION+' · '+A.BUILD;
 A.checkUpdate=async function(){
   try{
@@ -1210,18 +1246,20 @@ A.addItemDialog=function(preset){
   preset=preset||{};
   const NEW='__new__';
   const opt=(v,l,sel)=>'<option value="'+esc(v)+'"'+(sel?' selected':'')+'>'+esc(l)+'</option>';
-  const buys=A.DB.columns.filter(c=>c.group==='buy'),sells=A.DB.columns.filter(c=>c.group!=='buy');
+  const buys=A.byName(A.DB.columns.filter(c=>c.group==='buy')),sells=A.byName(A.DB.columns.filter(c=>c.group!=='buy'));
   const priceRow=c=>'<tr><td>'+esc(c.name)+'</td><td><input type="text" inputmode="decimal" data-pc="'+esc(c.key)+'" placeholder="-" style="text-align:right"></td><td><select data-pcur="'+esc(c.key)+'" class="cursel">'+A.curOptions('KRW')+'</select></td></tr>';
   openModal('<form class="additem" autocomplete="off"><h2>품목 추가</h2>'+
     '<div class="form"><label class="field"><span>대구분</span><select name="c1sel">'+A.cats().map(c=>opt(c,c,c===preset.cat1)).join('')+opt(NEW,'+ 새 대구분',!A.cats().length)+'</select></label>'+
     '<label class="field" data-new1 hidden><span>새 대구분 이름</span><input type="text" name="c1new"></label>'+
     '<label class="field"><span>소구분</span><select name="c2sel"></select></label>'+
     '<label class="field" data-new2 hidden><span>새 소구분 이름</span><input type="text" name="c2new"></label>'+
-    '<label class="field full"><span>모델 (한 줄에 하나, 여러 개 가능)</span><textarea name="models" rows="3" placeholder="예:\n102 S 0600\n102 S 0610"></textarea></label></div>'+
-    '<div class="section" style="padding:10px"><div class="row" style="justify-content:space-between"><h2>단가 (선택)</h2><label class="field" style="min-width:170px"><span>비슷한 품목 단가 복사</span><select name="copy"></select></label></div>'+
+    '<div class="seg" data-bmseg style="grid-column:1/-1"><button type="button" data-bm="same" aria-selected="true">같은 단가로 여러 개</button><button type="button" data-bm="grid" aria-selected="false">표로 일괄 입력 (품목마다 다른 단가·거래처)</button></div>'+
+    '<label class="field full" data-single><span>모델 (한 줄에 하나, 여러 개 가능)</span><textarea name="models" rows="3" placeholder="예:\n102 S 0600\n102 S 0610"></textarea></label></div>'+
+    '<div data-grid hidden style="margin:8px 0"></div>'+
+    '<div class="section" style="padding:10px"><div class="row" style="justify-content:space-between"><h2>단가 (선택)</h2><label class="field" data-single style="min-width:170px"><span>비슷한 품목 단가 복사</span><select name="copy"></select></label></div>'+
     '<div class="form"><label class="field"><span>적용일</span><input type="date" name="from"></label><label class="field"><span>사유</span><select name="reason">'+REASONS.map(r=>opt(r,r,r==='신규 거래')).join('')+'</select></label></div>'+
-    '<p class="hint">비워 둔 거래처는 거래 없음으로 남습니다. 모델을 여러 개 적으면 같은 단가가 모두에 들어갑니다.</p>'+
-    '<div class="tbl-wrap"><table class="list pricein"><thead><tr><th>거래처</th><th class="r">단가</th><th>통화</th></tr></thead><tbody>'+
+    '<p class="hint" data-single>비워 둔 거래처는 거래 없음으로 남습니다. 모델을 여러 개 적으면 같은 단가가 모두에 들어갑니다.</p>'+
+    '<div class="tbl-wrap" data-single><table class="list pricein"><thead><tr><th>거래처</th><th class="r">단가</th><th>통화</th></tr></thead><tbody>'+
     (buys.length?'<tr><td colspan="3" class="hint"><b>매입처</b></td></tr>'+buys.map(priceRow).join(''):'')+
     (sells.length?'<tr><td colspan="3" class="hint"><b>판매처</b></td></tr>'+sells.map(priceRow).join(''):'')+
     '</tbody></table></div></div>'+
@@ -1231,6 +1269,30 @@ A.addItemDialog=function(preset){
     const c2=f.c2sel.value===NEW?f.c2new.value.trim():f.c2sel.value;
     if(!c1)return err('대구분을 고르거나 새 이름을 입력하세요.');
     if(f.c2sel.value===NEW&&!c2)return err('새 소구분 이름을 입력하세요.');
+    if(f.dataset.mode==='grid'){
+      readG();
+      const rows=gdata.filter(x=>x.m.trim()||Object.values(x.p).some(v=>String(v).trim()));
+      if(!rows.length)return err('표에 모델을 입력하세요.');
+      const ms=[],specs=[];
+      for(const x of rows){const m=x.m.replace(/\s+/g,' ').trim();
+        if(!m)return err('모델이 비어 있는 줄에 단가가 있습니다. 모델을 입력하거나 그 줄을 지우세요.');
+        if(ms.includes(m))return err('표 안에 같은 모델이 두 번 있습니다: '+m);ms.push(m);
+        if(A.DB.items.some(y=>y.cat1===c1&&y.cat2===c2&&y.model===m))return err('이미 있는 품목입니다: '+m);
+        const pr=[];
+        for(const k of gcols){const raw=String(x.p[k]||'').trim().replace(/,/g,'');if(!raw)continue;
+          if(raw==='-'){pr.push({col:k,v:null,t:'-',cur:'KRW'});continue}
+          const v=Number(raw);if(isNaN(v))return err(m+' · '+A.COL.get(k).name+' 단가를 숫자로 입력하세요.');
+          pr.push({col:k,v,t:null,cur:gcur[k]||'KRW'})}
+        specs.push({m,pr})}
+      const np=specs.reduce((a,y)=>a+y.pr.length,0);
+      if(np&&!f.from.value)return err('적용일을 입력하세요.');
+      let last0=null;
+      A.batch('품목 일괄 추가',()=>{for(const y of specs){const it=A.addItem({cat1:c1,cat2:c2,model:y.m});last0=it;
+        for(const q of y.pr)A.addEntry({item:it.id,col:q.col,v:q.v,t:q.t,cur:q.cur,from:f.from.value,reason:f.reason.value,note:''})}});
+      A.toast(specs.length+'개 품목을 추가했습니다'+(np?' (단가 '+np+'칸)':'')+'. 드라이브 저장 전입니다.');
+      if(preset.onDone)preset.onDone(last0,specs.length);
+      return;
+    }
     let models=f.models.value.split(/\n/).map(s=>s.replace(/\s+/g,' ').trim()).filter(Boolean);
     models=[...new Set(models)];
     if(!models.length){if(!c2)return err('모델을 입력하세요. (모델 없이 추가하려면 소구분이 있어야 합니다)');models=['']}
@@ -1266,6 +1328,32 @@ A.addItemDialog=function(preset){
   f.c2sel.addEventListener('change',fillC2b);
   f.copy.addEventListener('change',()=>{const id=f.copy.value;const d=f.from.value||today();
     f.querySelectorAll('[data-pc]').forEach(inp=>{const k=inp.dataset.pc;const e=id?A.entryAt(id,k,d):null;inp.value=e?(isNum(e)?String(e.v):(e.t||'')):'';A.setCur(f.querySelector('[data-pcur="'+k+'"]'),e&&e.cur?e.cur:'KRW')})});
+  /* 표로 일괄 입력: 모델마다 다른 단가, 거래처도 열로 골라 추가 */
+  const gbox=f.querySelector('[data-grid]'),gcols=[],gcur={},gdata=[];
+  const emptyRow=()=>({m:'',p:{}});for(let i=0;i<5;i++)gdata.push(emptyRow());
+  const readG=()=>{gbox.querySelectorAll('tr[data-r]').forEach(tr=>{const x=gdata[+tr.dataset.r];if(!x)return;x.m=tr.querySelector('[data-gm]').value;tr.querySelectorAll('[data-gp]').forEach(i=>{x.p[i.dataset.gp]=i.value})});gbox.querySelectorAll('[data-gcur]').forEach(sl=>{gcur[sl.dataset.gcur]=sl.value})};
+  const drawG=()=>{
+    const avail=A.byName(A.DB.columns).filter(c=>!gcols.includes(c.key));
+    const sel='<select data-gaddc><option value="">＋ 거래처 열 추가…</option>'+['buy','sell'].map(g=>{const cs=avail.filter(c=>(c.group==='buy')===(g==='buy'));return cs.length?'<optgroup label="'+(g==='buy'?'매입처':'판매처')+' (이름순)">'+cs.map(c=>opt(c.key,c.name,false)).join('')+'</optgroup>':''}).join('')+'</select>';
+    gbox.innerHTML='<p class="hint">모델마다 한 줄입니다. 거래처 열은 필요한 만큼 골라 추가하세요(품목마다 다른 판매처·매입처 가능). 칸을 비우면 그 거래처는 거래 없음, "-"는 거래 안 함 표시입니다. 엑셀에서 복사한 표를 첫 칸에 그대로 붙여넣을 수도 있습니다(모델 | 단가 | 단가 … 순서).</p>'+
+      '<div class="row" style="gap:8px;margin-bottom:6px">'+sel+'<button type="button" class="btn small" data-gmore="1">줄 추가</button><button type="button" class="btn small" data-gmore="5">5줄 추가</button></div>'+
+      '<div class="tbl-wrap" style="max-height:40vh;overflow:auto"><table class="list"><thead><tr><th>모델</th>'+gcols.map(k=>{const c=A.COL.get(k);return '<th class="r">'+esc(c.name)+' <small class="hint">'+(c.group==='buy'?'매입':'판매')+'</small><br><select data-gcur="'+esc(k)+'" class="cursel">'+A.curOptions(gcur[k]||'KRW')+'</select> <button type="button" class="btn small" data-grmc="'+esc(k)+'" aria-label="열 빼기">×</button></th>'}).join('')+'<th></th></tr></thead><tbody>'+
+      gdata.map((x,i)=>'<tr data-r="'+i+'"><td><input type="text" data-gm value="'+esc(x.m)+'" placeholder="모델" style="min-width:130px"></td>'+gcols.map(k=>'<td><input type="text" inputmode="decimal" data-gp="'+esc(k)+'" value="'+esc(x.p[k]||'')+'" placeholder="-" style="width:84px;text-align:right"></td>').join('')+'<td><button type="button" class="btn small" data-grr="'+i+'" aria-label="줄 지우기">×</button></td></tr>').join('')+'</tbody></table></div>';
+  };
+  gbox.addEventListener('change',ev=>{if(ev.target.matches('[data-gaddc]')){const k=ev.target.value;if(!k)return;readG();gcols.push(k);drawG()}});
+  gbox.addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;
+    if(b.dataset.grmc){readG();gcols.splice(gcols.indexOf(b.dataset.grmc),1);drawG()}
+    else if(b.dataset.gmore){readG();for(let i=0;i<Number(b.dataset.gmore);i++)gdata.push(emptyRow());drawG()}
+    else if(b.dataset.grr!=null){readG();gdata.splice(Number(b.dataset.grr),1);if(!gdata.length)gdata.push(emptyRow());drawG()}});
+  gbox.addEventListener('paste',ev=>{const t=ev.target;if(!t.matches('[data-gm],[data-gp]'))return;
+    const txt=(ev.clipboardData||window.clipboardData).getData('text');if(!/[\n\t]/.test(txt.trim()))return;ev.preventDefault();readG();
+    const r0=+t.closest('tr').dataset.r,c0=t.matches('[data-gm]')?-1:gcols.indexOf(t.dataset.gp);
+    const lines=txt.replace(/\r/g,'').split('\n');if(lines[lines.length-1]==='')lines.pop();
+    lines.forEach((ln,li)=>{while(gdata.length<=r0+li)gdata.push(emptyRow());const row=gdata[r0+li];
+      ln.split('\t').forEach((v,ci)=>{const col=c0+ci;v=v.trim();if(col===-1)row.m=v.replace(/\s+/g,' ');else if(col>=0&&col<gcols.length)row.p[gcols[col]]=v})});drawG()});
+  f.querySelector('[data-bmseg]').addEventListener('click',ev=>{const b=ev.target.closest('[data-bm]');if(!b)return;const grid=b.dataset.bm==='grid';f.dataset.mode=grid?'grid':'same';
+    f.querySelectorAll('[data-bm]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));
+    f.querySelectorAll('[data-single]').forEach(e=>{e.hidden=grid;e.style.display=grid?'none':''});gbox.hidden=!grid;if(grid)drawG()});
   fillC2();
   if(f.c1sel.value===NEW)f.c1new.focus();else f.models.focus();
 };
@@ -1288,7 +1376,7 @@ A.groupDialog=function(g){
 A.addColDialog=function(preset,opts){
   opts=opts||{};const it=opts.item?A.ITEM.get(opts.item):null,today0=today();
   const title=preset==='buy'?'매입처':preset==='sell'?'판매처':'거래처';
-  const sameSide=g=>A.DB.columns.filter(c=>g?(c.group==='buy')===(g==='buy'):true);
+  const sameSide=g=>A.byName(A.DB.columns.filter(c=>g?(c.group==='buy')===(g==='buy'):true));
   const exOpts=g=>sameSide(g).map(c=>{const has=it&&A.hasVal(A.entryAt(it.id,c.key,today0));return '<option value="'+esc(c.key)+'">'+esc(c.name)+(has?' (단가 있음)':'')+'</option>'}).join('');
   openModal('<form class="addcol" autocomplete="off"><h2>'+title+' 추가'+(it?' · '+esc(A.itemName(it)):'')+'</h2>'+
     (it?'<div class="seg" style="margin-bottom:8px"><button type="button" data-mode="ex" aria-selected="true">기존 '+title+' 선택</button><button type="button" data-mode="new" aria-selected="false">신규 등록</button></div>':'')+
@@ -1447,7 +1535,7 @@ const armBtn=(btn,label,fn)=>{if(btn.dataset.armed){fn();return}btn.dataset.arme
 /* ---------- 단가 입력 (품목 기준 / 업체 기준으로 여러 칸을 한 번에 입력) ---------- */
 A.entryDialog=function(opts){
   opts=opts||{};const t=today();let mode=opts.mode||(opts.col?'col':'item'),itemId=opts.item||null,colKey=opts.col||null;
-  const buys=()=>A.DB.columns.filter(c=>c.group==='buy'),sells=()=>A.DB.columns.filter(c=>c.group!=='buy');
+  const buys=()=>A.byName(A.DB.columns.filter(c=>c.group==='buy')),sells=()=>A.byName(A.DB.columns.filter(c=>c.group!=='buy'));
   openModal('<form class="entrydlg" autocomplete="off"><h2>단가 입력</h2><p class="hint">여러 칸의 단가를 한 번에 입력합니다. 비워 둔 칸은 바뀌지 않고, <b>-</b> 를 적으면 거래 없음으로 기록합니다.</p>'+
     '<div class="row"><label class="check"><input type="radio" name="mode" value="item"> 품목 하나에 여러 업체</label><label class="check"><input type="radio" name="mode" value="col"> 업체 하나에 여러 품목</label></div>'+
     '<div data-pick></div><div data-picker class="section" style="padding:10px" hidden></div><div class="form"><label class="field"><span>적용일</span><input type="date" name="from"></label><label class="field"><span>사유</span><select name="reason">'+REASONS.map(r=>'<option>'+esc(r)+'</option>').join('')+'</select></label><label class="field full"><span>비고</span><input type="text" name="note"></label></div>'+
@@ -1482,7 +1570,7 @@ A.entryDialog=function(opts){
   const pick=()=>{const box=f.querySelector('[data-pick]');
     if(mode==='item'&&itemId&&A.ITEM.get(itemId)&&!picked.size)defPicked(A.ITEM.get(itemId));
     if(mode==='item')box.innerHTML='<label class="field"><span>품목 (모델 일부로 검색)</span><input type="search" name="iq" placeholder="예: 0580"></label><label class="field"><span>검색 결과</span><select name="isel"><option value="">선택하세요</option>'+A.DB.items.map(it=>'<option value="'+esc(it.id)+'"'+(it.id===itemId?' selected':'')+'>'+esc(A.itemLabel(it))+'</option>').join('')+'</select></label>';
-    else box.innerHTML='<div class="form"><label class="field"><span>업체</span><select name="csel"><option value="">선택하세요</option>'+['buy','sell'].map(g=>'<optgroup label="'+(g==='buy'?'매입처':'판매처')+'">'+A.DB.columns.filter(c=>(c.group==='buy')===(g==='buy')).map(c=>'<option value="'+esc(c.key)+'"'+(c.key===colKey?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</optgroup>').join('')+'</select></label><label class="field"><span>대구분</span><select name="fcat">'+'<option value="">전체</option>'+A.cats().map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label><label class="field full"><span>품목 검색</span><input type="search" name="fq" placeholder="모델 일부"></label></div>';
+    else box.innerHTML='<div class="form"><label class="field"><span>업체</span><select name="csel"><option value="">선택하세요</option>'+['buy','sell'].map(g=>'<optgroup label="'+(g==='buy'?'매입처':'판매처')+'">'+A.byName(A.DB.columns.filter(c=>(c.group==='buy')===(g==='buy'))).map(c=>'<option value="'+esc(c.key)+'"'+(c.key===colKey?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</optgroup>').join('')+'</select></label><label class="field"><span>대구분</span><select name="fcat">'+'<option value="">전체</option>'+A.cats().map(x=>'<option>'+esc(x)+'</option>').join('')+'</select></label><label class="field full"><span>품목 검색</span><input type="search" name="fq" placeholder="모델 일부"></label></div>';
     fillTable()};
   f.querySelectorAll('[name=mode]').forEach(r=>{r.checked=r.value===mode;r.addEventListener('change',()=>{mode=r.value;pick()})});
   f.addEventListener('input',ev=>{const n=ev.target.name;
@@ -1526,7 +1614,7 @@ A.changeSupplierDialog=function(i,c,done){
   const n1=A.DB.entries.filter(e=>e.item===i&&e.col===c).length,nAll=A.DB.entries.filter(e=>e.col===c).length,nItems=new Set(A.DB.entries.filter(e=>e.col===c).map(e=>e.item)).size;
   const side=col.group==='buy';
   openModal('<form class="chsup" autocomplete="off"><h2>업체 변경</h2><p class="hint">단가와 이력은 <b>그대로</b> 두고, 소속 업체만 바꿉니다. 지금: <b>'+esc(col.name)+'</b> ('+(side?'매입처':'판매처')+')</p>'+
-    '<label class="field"><span>바꿀 업체</span><select name="to">'+['buy','sell'].map(g=>'<optgroup label="'+(g==='buy'?'매입처':'판매처')+'">'+A.DB.columns.filter(x=>x.key!==c&&(x.group==='buy')===(g==='buy')).map(x=>'<option value="'+esc(x.key)+'">'+esc(x.name)+'</option>').join('')+'<option value="__new_'+g+'">＋ 새 '+(g==='buy'?'매입처':'판매처')+' 만들기…</option></optgroup>').join('')+'</select></label>'+
+    '<label class="field"><span>바꿀 업체</span><select name="to">'+['buy','sell'].map(g=>'<optgroup label="'+(g==='buy'?'매입처':'판매처')+'">'+A.byName(A.DB.columns.filter(x=>x.key!==c&&(x.group==='buy')===(g==='buy'))).map(x=>'<option value="'+esc(x.key)+'">'+esc(x.name)+'</option>').join('')+'<option value="__new_'+g+'">＋ 새 '+(g==='buy'?'매입처':'판매처')+' 만들기…</option></optgroup>').join('')+'</select></label>'+
     '<label class="field" data-newf hidden><span>새 업체 이름</span><input type="text" name="nn" autocomplete="off"></label>'+
     '<div class="section" style="padding:10px"><label class="check"><input type="radio" name="scope" value="one" checked> 이 품목만 ('+esc(A.itemName(it))+', 기록 '+n1+'건)</label><label class="check"><input type="radio" name="scope" value="all"> 이 업체의 모든 품목 (품목 '+nItems+'개, 기록 '+nAll+'건) — 업체 자체를 교체</label></div>'+
     '<label class="check"><input type="checkbox" name="ow"> 대상 업체에 이미 단가가 있으면 덮어쓰기</label><p class="hint up" data-err></p>'+

@@ -137,7 +137,7 @@ A.previewTable=function(ch){
 /* ---------- 비율 일괄 인상 · 인하 ---------- */
 A.pctDialog=function(opts){
   opts=opts||{};if(noData())return;
-  const buy=A.DB.columns.filter(c=>c.group==='buy'),sell=A.DB.columns.filter(c=>c.group!=='buy');
+  const buy=A.byName(A.DB.columns.filter(c=>c.group==='buy')),sell=A.byName(A.DB.columns.filter(c=>c.group!=='buy'));
   const chk=c=>'<label class="check"><input type="checkbox" data-pc="'+esc(c.key)+'"> '+esc(c.name)+'</label>';
   const curs=['KRW',...[...A.usedCurs()]];
   A.openModal('<form class="pctform" autocomplete="off"><h2>비율로 일괄 인상 · 인하</h2><p class="hint">고른 거래처의 단가를 같은 비율로 바꿉니다. 반영 전에 바뀌는 칸을 모두 보여 드립니다.</p>'+
@@ -199,7 +199,7 @@ function buildSheet(key,d,scopeDays){
 }
 A.customerSheetDialog=function(opts){
   opts=opts||{};if(noData())return;
-  const d0=opts.date||today(),sells=A.DB.columns.filter(c=>c.group!=='buy');
+  const d0=opts.date||today(),sells=A.byName(A.DB.columns.filter(c=>c.group!=='buy'));
   if(!sells.length){A.toast('판매처가 없습니다.');return}
   A.openModal('<form class="csform" autocomplete="off"><h2>거래처별 단가표 만들기</h2><p class="hint">거래처에 보낼 단가표입니다. 매입가와 마진 같은 내부 정보는 들어가지 않습니다.</p>'+
     '<div class="section" style="padding:10px"><b>1. 거래처 (여러 곳 선택 가능)</b><div class="row"><button type="button" class="btn small" data-sel="all">전체</button><button type="button" class="btn small" data-sel="none">해제</button>'+A.groupButtons()+'</div><div class="chkgrid" data-cols></div></div>'+
@@ -249,7 +249,7 @@ A.exportDialog=function(opts){
     '<div class="grid-btns"><button type="button" class="btn" data-x="px">단가표 엑셀</button><button type="button" class="btn primary" data-x="pp">단가표 PDF · 이미지 · 공유</button>'+(A.readOnly?'':'<button type="button" class="btn" data-x="mx">마진표 엑셀</button><button type="button" class="btn" data-x="mp">마진표 PDF</button>')+'</div><p class="hint">변경 이력과 두 날짜 비교는 각 화면에서 내보냅니다. 거래처에 보낼 단가표는 "거래처별 단가표"를 이용하세요.</p><div class="row-end"><button class="btn" type="button" data-cancel>닫기</button></div></form>',()=>false);
   const f=document.querySelector('#modal form');
   f.addEventListener('click',ev=>{const b=ev.target.closest('[data-x]');if(!b)return;const d=f.d.value||d0;if(f.krw.checked!==A.view.krw)A.setKrw(f.krw.checked);
-    const x=b.dataset.x;if(x==='px')A.exportXlsx(d).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message));else if(x==='pp'){const o={q:f.q.value.trim(),cat:f.cat.value,view:f.view.value};const sp=A.priceSpec(d,o);const tt=[o.cat,o.q].filter(Boolean).join(' · ');if(tt)sp.title='단가표 · '+tt;A.closeModal();A.deliver([sp],'단가표_'+(tt?tt.replace(/[\\/:*?"<>|\s]+/g,'_')+'_':'')+d,{xlsx:()=>A.exportXlsx(d).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message))})}else if(x==='mx')A.exportMarginXlsx(d,A.basis()).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message));else A.printMargin(d,A.basis())});
+    const x=b.dataset.x;if(x==='px')A.exportXlsx(d,{q:f.q.value.trim(),cat:f.cat.value,view:f.view.value}).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message));else if(x==='pp'){const o={q:f.q.value.trim(),cat:f.cat.value,view:f.view.value};const sp=A.priceSpec(d,o);const tt=[o.cat,o.q].filter(Boolean).join(' · ');if(tt)sp.title='단가표 · '+tt;A.closeModal();A.deliver([sp],'단가표_'+(tt?tt.replace(/[\\/:*?"<>|\s]+/g,'_')+'_':'')+d,{xlsx:()=>A.exportXlsx(d,o).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message))})}else if(x==='mx')A.exportMarginXlsx(d,A.basis()).then(()=>A.toast('엑셀 파일을 내려받았습니다.')).catch(e=>A.toast(e.message));else A.printMargin(d,A.basis())});
 };
 
 
