@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="common.css?v=32">
+<link rel="stylesheet" href="common.css?v=33">
 <style>
 /* PC: left menu + page header with save/undo + one working area; price table is Excel-like with a right-side history drawer */
 .app{display:grid;grid-template-columns:216px 1fr;min-height:100vh}
@@ -108,6 +108,7 @@ body.ro .ib{display:none}
 .seg button[aria-selected="true"]{background:var(--surface,#fff);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:700}
 .quickbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;padding:10px 12px;margin:0 0 8px;background:var(--accent-soft,rgba(37,99,235,.1));border:1px solid var(--accent);border-radius:10px}
 
+.grid .hl{background-image:linear-gradient(rgba(60,70,80,.09),rgba(60,70,80,.09))!important}
 .grid td.v{user-select:none;-webkit-user-select:none}
 .grid td.v.msel{outline:2px solid var(--accent);outline-offset:-2px;background:var(--accent-soft,rgba(37,99,235,.18))!important}
 .multibar{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:60;display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;padding:10px 14px;background:var(--surface);border:2px solid var(--accent);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.25);max-width:calc(100vw - 24px)}
@@ -183,8 +184,8 @@ body.quickmode .grid td.v{cursor:text;outline:1px dashed transparent}body.quickm
   <div class="drawer-body" id="dBody"></div>
 </aside>
 
-<script src="core.js?v=32"></script>
-<script src="tools.js?v=32"></script>
+<script src="core.js?v=33"></script>
+<script src="tools.js?v=33"></script>
 <script>
 (function(){
 "use strict";
@@ -381,6 +382,24 @@ function startInline(td){
   inp.addEventListener('blur',()=>setTimeout(()=>{if(!done&&document.activeElement!==inp)finish(true,0,0)},0));
 }
 
+
+/* ---------- 마우스 위치 십자(ㄴ자) 음영: 행은 칸 왼쪽, 열은 칸 위쪽 ---------- */
+(function(){
+  const grid=$('#tGrid');let last=null,marked=[];
+  const clear=()=>{marked.forEach(x=>x.classList.remove('hl'));marked=[]};
+  const mark=x=>{x.classList.add('hl');marked.push(x)};
+  grid.addEventListener('mouseover',ev=>{
+    const td=ev.target.closest('td.v[data-i][data-c]');
+    if(!td){if(last){clear();last=null}return}
+    if(td===last)return;last=td;clear();
+    const tr=td.parentElement;
+    for(let x=tr.firstElementChild;x&&x!==td;x=x.nextElementSibling)mark(x);
+    const c=td.dataset.c,th=grid.querySelector('thead th[data-ck="'+c+'"]');if(th)mark(th);
+    grid.querySelectorAll('td.v[data-c="'+c+'"]').forEach(x=>{if(x!==td&&(x.compareDocumentPosition(td)&Node.DOCUMENT_POSITION_FOLLOWING))mark(x)});
+  });
+  grid.addEventListener('mouseleave',()=>{clear();last=null});
+  A.onChange&&A.onChange(()=>{clear();last=null});
+})();
 /* ---------- 여러 칸 한 번에 같은 단가: 드래그 범위 / Ctrl(⌘)+클릭 ---------- */
 (function(){
   if(A.readOnly)return;
