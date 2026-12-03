@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="common.css?v=33">
+<link rel="stylesheet" href="common.css?v=34">
 <style>
 /* PC: left menu + page header with save/undo + one working area; price table is Excel-like with a right-side history drawer */
 .app{display:grid;grid-template-columns:216px 1fr;min-height:100vh}
@@ -108,6 +108,7 @@ body.ro .ib{display:none}
 .seg button[aria-selected="true"]{background:var(--surface,#fff);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.15);font-weight:700}
 .quickbar{display:flex;flex-wrap:wrap;align-items:flex-end;gap:12px;padding:10px 12px;margin:0 0 8px;background:var(--accent-soft,rgba(37,99,235,.1));border:1px solid var(--accent);border-radius:10px}
 
+.zoomctl{display:inline-flex;gap:2px;margin-right:8px}.zoomctl #zVal{min-width:52px;font-variant-numeric:tabular-nums}
 .grid .hl{background-image:linear-gradient(rgba(60,70,80,.09),rgba(60,70,80,.09))!important}
 .grid td.v{user-select:none;-webkit-user-select:none}
 .grid td.v.msel{outline:2px solid var(--accent);outline-offset:-2px;background:var(--accent-soft,rgba(37,99,235,.18))!important}
@@ -159,7 +160,7 @@ body.quickmode .grid td.v{cursor:text;outline:1px dashed transparent}body.quickm
         </div>
         <div class="toolbar">
           <div class="legend"><span><i class="sw buy"></i>매입처</span><span><i class="sw chg"></i>기간 내 변경</span><span><i class="sw fut"></i>적용 예정 있음</span><span>외화는 통화 표시(예: <span class="cur">EUR</span>), 원화 환산 값은 점선 밑줄</span></div>
-          <div class="row" style="margin-left:auto"><button class="btn small rw" type="button" id="btnOrder">순서 바꾸기</button><button class="btn small rw" type="button" id="btnSortSave" hidden>정렬을 순서로 저장</button><button class="btn small" type="button" id="btnSortClear" hidden>정렬 해제</button><button class="btn small rw" type="button" id="btnAddItem">+ 품목 추가</button><button class="btn small rw" type="button" id="btnEntry">단가 입력</button><button class="btn small rw" type="button" id="btnBulk">엑셀 일괄 변경</button><button class="btn small rw" type="button" id="btnPct">비율 인상 · 인하</button><button class="btn small" type="button" id="btnExport">내보내기</button></div>
+          <div class="row" style="margin-left:auto"><span class="zoomctl" title="단가표 크기 (표 위에서 Ctrl+마우스 휠로도 조절)"><button class="btn small" type="button" id="zOut" aria-label="단가표 작게">−</button><button class="btn small" type="button" id="zVal" title="100%로 되돌리기">100%</button><button class="btn small" type="button" id="zIn" aria-label="단가표 크게">＋</button></span><button class="btn small rw" type="button" id="btnOrder">순서 바꾸기</button><button class="btn small rw" type="button" id="btnSortSave" hidden>정렬을 순서로 저장</button><button class="btn small" type="button" id="btnSortClear" hidden>정렬 해제</button><button class="btn small rw" type="button" id="btnAddItem">+ 품목 추가</button><button class="btn small rw" type="button" id="btnEntry">단가 입력</button><button class="btn small rw" type="button" id="btnBulk">엑셀 일괄 변경</button><button class="btn small rw" type="button" id="btnPct">비율 인상 · 인하</button><button class="btn small" type="button" id="btnExport">내보내기</button></div>
         </div>
         <p class="hint" id="tHint" style="margin:-6px 0 0">칸을 누르면 이력과 단가 변경, MODEL이나 거래처 이름을 누르면 수정 · 삭제할 수 있습니다.</p>
         <div class="status-line" id="orderBanner" hidden>순서 바꾸는 중: 왼쪽의 <b>⠿</b>를 끌어서 놓거나 ▲▼ 버튼으로 옮기세요. 품목은 같은 소구분 안에서, 소구분은 같은 대구분 안에서, 대구분은 전체에서 옮깁니다. (검색·정렬·고정 보기는 잠시 꺼집니다)</div>
@@ -184,8 +185,8 @@ body.quickmode .grid td.v{cursor:text;outline:1px dashed transparent}body.quickm
   <div class="drawer-body" id="dBody"></div>
 </aside>
 
-<script src="core.js?v=33"></script>
-<script src="tools.js?v=33"></script>
+<script src="core.js?v=34"></script>
+<script src="tools.js?v=34"></script>
 <script>
 (function(){
 "use strict";
@@ -383,6 +384,20 @@ function startInline(td){
 }
 
 
+
+/* ---------- 화면 크기 고정 + 단가표만 확대/축소 ---------- */
+(function(){
+  const grid=$('#tGrid'),MIN=50,MAX=200,STEP=10;
+  let z=100;try{const v=Number(localStorage.getItem('danga.pc.tzoom'));if(v>=MIN&&v<=MAX)z=v}catch(e){}
+  const apply=(v,save)=>{z=Math.max(MIN,Math.min(MAX,Math.round(v/5)*5));grid.style.zoom=z===100?'':String(z/100);$('#zVal').textContent=z+'%';if(save!==false){try{localStorage.setItem('danga.pc.tzoom',String(z))}catch(e){}}};
+  $('#zIn').addEventListener('click',()=>apply(z+STEP));$('#zOut').addEventListener('click',()=>apply(z-STEP));$('#zVal').addEventListener('click',()=>apply(100));
+  /* 브라우저 전체 확대(Ctrl+휠, Ctrl +/-/0)는 막고, 표 위에서는 표만 확대/축소 */
+  window.addEventListener('wheel',ev=>{if(!(ev.ctrlKey||ev.metaKey))return;ev.preventDefault();
+    if(ev.target.closest&&ev.target.closest('#tScroll'))apply(z+(ev.deltaY<0?STEP:-STEP))},{passive:false});
+  window.addEventListener('keydown',ev=>{if(!(ev.ctrlKey||ev.metaKey)||ev.altKey)return;
+    if(['+','=','-','_','0'].includes(ev.key)&&!/INPUT|TEXTAREA|SELECT/.test((ev.target||{}).tagName||'')){ev.preventDefault();apply(ev.key==='0'?100:(ev.key==='-'||ev.key==='_')?z-STEP:z+STEP)}});
+  apply(z,false);A.tableZoom=apply;
+})();
 /* ---------- 마우스 위치 십자(ㄴ자) 음영: 행은 칸 왼쪽, 열은 칸 위쪽 ---------- */
 (function(){
   const grid=$('#tGrid');let last=null,marked=[];
