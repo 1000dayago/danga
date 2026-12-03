@@ -11,7 +11,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+KR:wght@400;500;600;700&display=swap">
-<link rel="stylesheet" href="common.css?v=31">
+<link rel="stylesheet" href="common.css?v=32">
 <style>
 /* PC: left menu + page header with save/undo + one working area; price table is Excel-like with a right-side history drawer */
 .app{display:grid;grid-template-columns:216px 1fr;min-height:100vh}
@@ -183,8 +183,8 @@ body.quickmode .grid td.v{cursor:text;outline:1px dashed transparent}body.quickm
   <div class="drawer-body" id="dBody"></div>
 </aside>
 
-<script src="core.js?v=31"></script>
-<script src="tools.js?v=31"></script>
+<script src="core.js?v=32"></script>
+<script src="tools.js?v=32"></script>
 <script>
 (function(){
 "use strict";
@@ -212,7 +212,8 @@ function gridHtml(rows,cols,cellFn,opt){
   opt=opt||{};const buy=cols.filter(c=>c.group==='buy'),sell=cols.filter(c=>c.group!=='buy');
   const sh=(k,l)=>{const d=(A.settings.sort||{})[k];return l+(d==='asc'?' ▲':d==='desc'?' ▼':'')};
   const so=(k,l)=>opt.edit?l:'<span data-sort="'+k+'" title="눌러서 정렬 (▲ → ▼ → 해제)" class="sortable">'+sh(k,l)+'</span>';
-  let h='<thead><tr class="g"><th class="c1" rowspan="2">'+so('cat1','대구분')+'</th><th class="c2" rowspan="2">'+so('cat2','소구분')+'</th><th class="md" rowspan="2">'+so('model','MODEL')+'</th>';
+  const ai=(k,t)=>(!opt.manage||A.readOnly||opt.edit)?'':' <button type="button" class="ib add" data-addi="'+k+'" title="'+t+'" aria-label="'+t+'">'+A.icon('plus',13)+'</button>';
+  let h='<thead><tr class="g"><th class="c1" rowspan="2">'+so('cat1','대구분')+ai('cat1','대구분 추가')+'</th><th class="c2" rowspan="2">'+so('cat2','소구분')+ai('cat2','소구분 추가')+'</th><th class="md" rowspan="2">'+so('model','MODEL')+ai('model','MODEL 추가')+'</th>';
   const gm=g=>(!opt.manage||A.readOnly)?'':' <button type="button" class="ib add" data-gadd="'+g+'" title="'+(g==='buy'?'매입처':'판매처')+' 추가" aria-label="추가">'+A.icon('plus',13)+'</button>';
   if(buy.length)h+='<th class="buy" colspan="'+buy.length+'">'+esc(opt.buyLabel||'매입처')+(opt.buyLabel?'':gm('buy'))+'</th>';
   if(sell.length)h+='<th colspan="'+sell.length+'">'+esc(opt.sellLabel||'판매처')+(opt.sellLabel?'':gm('sell'))+'</th>';
@@ -304,6 +305,8 @@ document.addEventListener('click',ev=>{
   const cc=ev.target.closest('[data-clr-col]');if(cc){A.clearPricesDialog('col',cc.dataset.clrCol);return}
   const ei=ev.target.closest('[data-edit-item]');if(ei){A.editItemDialog(ei.dataset.editItem);return}
   const cmv=ev.target.closest('[data-colmv]');if(cmv){const r=A.moveColStep(cmv.dataset.ck2,cmv.dataset.colmv);if(r==='group')A.toast('그룹 전체를 함께 옮겼습니다.');return}
+  const adi=ev.target.closest('[data-addi]');if(adi){const k=adi.dataset.addi,cat=($('#tCat')&&$('#tCat').value)||undefined,date=($('#tDate')&&$('#tDate').value)||today();
+    A.addItemDialog(k==='cat1'?{date,newCat1:true}:k==='cat2'?{date,cat1:cat,newCat2:true}:{date,cat1:cat});return}
   const gad=ev.target.closest('[data-gadd]');if(gad){A.addColDialog(gad.dataset.gadd);return}
   const dc=ev.target.closest('[data-del-col]');if(dc){const k=dc.dataset.delCol;if(!dc.classList.contains('arm')){document.querySelectorAll('.ib.arm').forEach(x=>x.classList.remove('arm'));dc.classList.add('arm');dc.title='한 번 더 누르면 삭제';setTimeout(()=>dc.classList.remove('arm'),4000);return}const nm=(A.COL.get(k)||{}).name;A.removeColumn(k);A.toast(nm+' 업체를 삭제했습니다.',{action:{label:'되돌리기',fn:()=>A.undo()}});return}
   const ec=ev.target.closest('[data-edit-col]');if(ec){A.editColDialog(ec.dataset.editCol);return}

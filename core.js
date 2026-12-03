@@ -1143,7 +1143,7 @@ function mountSalesSettings(el){
   return{refresh:fill};
 }
 /* ---------- 앱 버전 (sw.js 의 CACHE 번호와 같이 올립니다) ---------- */
-A.VERSION=31;A.BUILD='2026-12-03';
+A.VERSION=32;A.BUILD='2026-12-03';
 A.verText=()=>'v'+A.VERSION+' · '+A.BUILD;
 A.checkUpdate=async function(){
   try{
@@ -1249,7 +1249,7 @@ A.addItemDialog=function(preset){
   const buys=A.byName(A.DB.columns.filter(c=>c.group==='buy')),sells=A.byName(A.DB.columns.filter(c=>c.group!=='buy'));
   const priceRow=c=>'<tr><td>'+esc(c.name)+'</td><td><input type="text" inputmode="decimal" data-pc="'+esc(c.key)+'" placeholder="-" style="text-align:right"></td><td><select data-pcur="'+esc(c.key)+'" class="cursel">'+A.curOptions('KRW')+'</select></td></tr>';
   openModal('<form class="additem" autocomplete="off"><h2>품목 추가</h2>'+
-    '<div class="form"><label class="field"><span>대구분</span><select name="c1sel">'+A.cats().map(c=>opt(c,c,c===preset.cat1)).join('')+opt(NEW,'+ 새 대구분',!A.cats().length)+'</select></label>'+
+    '<div class="form"><label class="field"><span>대구분</span><select name="c1sel">'+A.cats().map(c=>opt(c,c,c===preset.cat1)).join('')+opt(NEW,'+ 새 대구분',!A.cats().length||!!preset.newCat1)+'</select></label>'+
     '<label class="field" data-new1 hidden><span>새 대구분 이름</span><input type="text" name="c1new"></label>'+
     '<label class="field"><span>소구분</span><select name="c2sel"></select></label>'+
     '<label class="field" data-new2 hidden><span>새 소구분 이름</span><input type="text" name="c2new"></label>'+
@@ -1355,7 +1355,8 @@ A.addItemDialog=function(preset){
     f.querySelectorAll('[data-bm]').forEach(x=>x.setAttribute('aria-selected',String(x===b)));
     f.querySelectorAll('[data-single]').forEach(e=>{e.hidden=grid;e.style.display=grid?'none':''});gbox.hidden=!grid;if(grid)drawG()});
   fillC2();
-  if(f.c1sel.value===NEW)f.c1new.focus();else f.models.focus();
+  if(preset.newCat2&&f.c1sel.value!==NEW){f.c2sel.value=NEW;fillC2b()}
+  if(f.c1sel.value===NEW)f.c1new.focus();else if(f.c2sel.value===NEW)f.c2new.focus();else f.models.focus();
 };
 
 /* 매입처/판매처 묶음 관리: 업체 목록 · 추가 · 수정 · 삭제 */
